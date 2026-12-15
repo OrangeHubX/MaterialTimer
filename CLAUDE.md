@@ -14,6 +14,7 @@ Update it when you learn something new about M3E or m3e. m3.material.io renders 
 - **Colour:** every foreground uses the `on-*` role of the surface under it. Text needs 4.5:1, non-text and clustered buttons 3:1. Add each new pair to `PAIRS`: the build fails on low contrast.
 - **Type:** M3 roles only (display, headline, title, body, label), with tabular figures for times. Use emphasized (weight 500+) for selected and committing elements.
 - **Shape:** the corner scale only (4/8/12/16/20/28/32/48/full). Grouped items get large outer and small inner corners.
+  - **Nested shapes are concentric:** the outer radius is the inner radius plus the gap between them, with the same gap on every side (M3 optical roundness: inner = outer − padding). Derive one from the other in CSS (`calc`), never pick both by eye. An outline's radius is the border radius plus `outline-offset`.
 - **Components:**
   - connected button groups for 2–3 options, on one line, spanning their container;
   - a single-select list for four or more;
@@ -162,9 +163,10 @@ The indicators in `indicators.js`:
 - **Time entry:** touch opens the keypad sheet; mouse, pen and keyboard edit the digits in place (`openTimeEntry()` decides by the last input type).
   - When focus leaves the editor because of a press, it closes only after the release (`pointerHeld`). Closing shrinks the time and moves the chips, so closing on the press made a click on "Custom…" or a preset miss.
   - Clicking the time or "Custom…" while editing keeps the editor open.
-  - Edit mode is framed (`#time.editing` outline: 2px primary, extra-large corners, offset half `--face-gap`). The focused field's highlight is its `.t-field` wrapper's `::before`, trimmed to the digits by `--trim-*`, so it stays inside the frame.
-  - The mouse wheel over a field turns it: one step per notch (a fast spin can carry several), one per 40px of trackpad scroll.
+  - Edit mode is framed (`#time.editing` outline, 2px primary). The focused field's highlight is its `.t-field` wrapper's `::before`: the digits (trimmed by `--trim-*`) plus `--edit-pad` on every side, radius `--edit-r`. The frame is `--edit-gap` outside it, and its radius is `--edit-r + --edit-gap` (concentric).
+  - The mouse wheel over a field turns it **one step per event**, whatever the delta (a notch is 100, 150 or 200px with display scale and system settings), ignoring a same-direction event within 35ms (some wheels send two per notch). Trackpad deltas add up to a step per 40px.
   - While editing, the play button sets the time and starts (`commitTimeEdit()`), like Enter; its label says so.
+- **Mode chip:** centred on its own. The link button hangs beside it (`position: absolute`), and with a mouse it shows only on hover or keyboard focus; touch screens always show it.
 - **Controls:**
   - The play button never moves when pressed. In Timer the hint and the presets **fade but keep their room** while running (`.held`: `visibility: hidden`, `inert`), because the group under the time is centred and hiding them shifted the controls up.
   - Its square ↔ round morph: the round radius is set to exactly half its height (`--m3e-icon-button-*shape-round`, from a `ResizeObserver`), and a `<style data-mt>` added to its shadow root springs `border-radius` on every change. m3e animates the radius only while pressed, and toward 9999px, which looked like a snap. Re-check after an m3e upgrade.

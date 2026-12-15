@@ -277,14 +277,30 @@ body.fs #face { border-radius: 0; }
   white-space: nowrap;
 }
 
+/* The chip is centred on its own; the link button hangs beside it, out of the flow.
+   With a mouse it shows on hover (or keyboard focus); touch screens always show it. */
 #mode-chip-slot {
+  position: relative;
   display: flex;
   align-items: center;
-  /* The link button's 48px target must not reach over the chip. */
-  gap: 12px;
 }
 
-.link-btn { color: var(--c-on-surface-variant); }
+.link-btn {
+  position: absolute;
+  /* The link button's 48px target must not reach over the chip. */
+  left: calc(100% + 12px);
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--c-on-surface-variant);
+}
+@media (hover: hover) {
+  .link-btn {
+    opacity: 0;
+    transition: opacity var(--spring-fast-effects);
+  }
+  #mode-chip-slot:hover .link-btn,
+  #mode-chip-slot:focus-within .link-btn { opacity: 1; }
+}
 
 .mode-chip {
   pointer-events: none;
@@ -513,11 +529,20 @@ body.ps-active .t-over { display: none; }
 }
 
 #time.editing .t-move { display: none; }
-/* Edit mode is framed, like a focused outlined field: 2px primary, extra-large corners. */
+/* Edit mode is framed, like a focused outlined field: 2px primary. The focused
+   field's highlight (.t-field::before) reaches --edit-pad beyond the digits on
+   every side, and the frame sits --edit-gap outside it, so the gap is the same all
+   round. Corners are concentric: the frame's radius is the highlight's plus the
+   gap (an outline's radius is the border radius plus its offset). */
+#time {
+  --edit-pad: 8px;
+  --edit-gap: 6px;
+  --edit-r: 16px; /* the highlight: large */
+}
 #time.editing {
   outline: 2px solid var(--c-primary);
-  outline-offset: calc(var(--face-gap) / 2);
-  border-radius: var(--shape-xl);
+  outline-offset: calc(var(--edit-pad) + var(--edit-gap));
+  border-radius: calc(var(--edit-r) - var(--edit-pad));
 }
 #time.editing .t-edit { display: flex; margin-block: calc(var(--trim-top, 0.15) * -1em) calc(var(--trim-bottom, 0.15) * -1em); }
 
@@ -546,8 +571,8 @@ body.ps-active .t-over { display: none; }
 .t-field::before {
   content: '';
   position: absolute;
-  inset: calc(var(--trim-top, 0.15) * 1em - 8px) 0.03em calc(var(--trim-bottom, 0.15) * 1em - 8px);
-  border-radius: 16px; /* large */
+  inset: calc(var(--trim-top, 0.15) * 1em - var(--edit-pad)) calc(-1 * var(--edit-pad)) calc(var(--trim-bottom, 0.15) * 1em - var(--edit-pad));
+  border-radius: var(--edit-r);
   background: var(--md-sys-color-primary-container);
   opacity: 0;
   transition: opacity var(--spring-fast-effects);
@@ -1206,6 +1231,7 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
 
 @media (max-height: 560px) {
   :root { --face-gap: 12px; }
+  #time { --edit-pad: 4px; --edit-gap: 4px; }
   #face-top { gap: 6px; }
   #face-bottom { gap: 8px; }
   #dur-row { margin-bottom: 0; }

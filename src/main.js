@@ -1197,27 +1197,30 @@ FIELDS.forEach((input, i) => {
   // The mouse wheel turns a field: up for more, down for less. A wheel notch is one
   // step; a trackpad's small deltas add up to one step per 40px.
   let wheelAcc = 0;
+  let wheelLast = { t: 0, dir: 0 };
   input.addEventListener(
     'wheel',
     (e) => {
       if (!timeEdit.open) return;
       e.preventDefault();
       if (timeEdit.field !== i) input.focus({ preventScroll: true });
-      // A wheel notch is about 100px (or 3 lines); one fast spin can carry several.
+      // One wheel notch is one step. Its delta depends on the display scale and the
+      // system's scroll setting (100, 150, 200px…), so it is never divided into
+      // steps. Small deltas (trackpads, smooth wheels) add up to one step per 40px.
       const notch = e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50;
-      let steps;
-      if (notch) {
-        wheelAcc = 0;
-        steps = Math.max(1, Math.round(Math.abs(e.deltaY) / (e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 / 3 : 100)));
-      } else {
+      if (notch) wheelAcc = e.deltaY;
+      else {
         wheelAcc += e.deltaY;
         if (Math.abs(wheelAcc) < 40) return;
-        steps = 1;
       }
-      const dir = (notch ? e.deltaY : wheelAcc) < 0 ? 1 : -1;
-      if (!notch) wheelAcc = 0;
+      const dir = wheelAcc < 0 ? 1 : -1;
+      wheelAcc = 0;
+      // Some wheels send two events per notch: a step in the same direction within
+      // 35ms of the last is the same notch. A fast spin is slower than that.
+      if (dir === wheelLast.dir && e.timeStamp - wheelLast.t < 35) return;
+      wheelLast = { t: e.timeStamp, dir };
       const before = input.value;
-      setField(i, (parseInt(input.value, 10) || 0) + dir * steps);
+      setField(i, (parseInt(input.value, 10) || 0) + dir);
       timeEdit.typed = '';
       input.select();
       if (input.value !== before) haptic('tick');
