@@ -1,0 +1,20 @@
+{
+  "name": "material-timer",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A minimalist Material 3 Expressive timer, stopwatch and desk clock for the web.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --serve",
+    "subset-font": "python3 scripts/subset-font.py"
+  },
+  "dependencies": {
+    "allo-font": "1.2.5",
+    "material": "3.18.7"
+  },
+  "devDependencies": {
+    "@material-symbols/svg-400": "0.51.0",
+    "esbuild": "0.28.2"
+  }
+}
