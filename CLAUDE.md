@@ -97,6 +97,7 @@ The indicators in `indicators.js`:
   - Each group centres in its own row, so the room between a group and the digits is about the room between it and the face's edge (the user's request). `--face-gap` is only the least room on the digits' side.
   - Except what belongs to the time: the focus dots (`#sessions`) and the stopwatch indicator (`#sw-pendulum`, `#sw-ind`) stay `--face-gap` above the digits (`order: 2`). The chip, small clock and today's count centre in the room above them, between `#face-top`'s `::before` and `::after` spacers.
   - `.t-move` is trimmed to the glyphs with negative margins (`--trim-top` / `--trim-bottom`, measured from the font by `measureTrim()`), so the gaps are what they look like.
+  - **Phones (< 600px) centre the whole block instead:** rows `auto auto auto` with `align-content: center`, the spacers off, 24px between the time's glyphs and each group, 16px inside a group (an empty top group drops its padding). Measured on 360 and 412px frames, the block's space above and below is equal within 1px in every mode. Laps and timer cards hang below the block (`position: absolute`), so they never move it.
   - Put new elements in the top or bottom group, never between them.
   - Don't give the first or last element of a group an outer margin (that is why `#dur-row` has `margin-bottom`, not `#controls` a `margin-top`).
   - Hide empty elements with `display: none`, not `visibility`.
