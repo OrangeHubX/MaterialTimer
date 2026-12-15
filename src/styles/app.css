@@ -350,7 +350,7 @@ body.fs #face { border-radius: 0; }
   justify-content: space-between;
   align-items: flex-end;
   height: 14px;
-  transition: opacity 0.3s;
+  transition: opacity var(--spring-default-effects);
 }
 
 .pline {
@@ -372,7 +372,7 @@ body.fs #face { border-radius: 0; }
   align-items: center;
   width: 280px;
   max-width: 100%;
-  transition: opacity 0.3s;
+  transition: opacity var(--spring-default-effects);
 }
 #sw-ind > * { display: none; }
 #sw-ind[data-kind="wave"] > .ind-wave,
@@ -649,6 +649,12 @@ body.fs:not(.cv) #presets { display: none; }
   font-variant-numeric: tabular-nums;
 }
 
+/* Tonal buttons over the fill take the fill's on-colour (main.js, controlsOverFill). */
+#face-inner .over-fill {
+  --md-sys-color-secondary-container: var(--c-on-fill);
+  --md-sys-color-on-secondary-container: var(--c-fill);
+}
+
 #controls {
   display: flex;
   align-items: center;
@@ -662,7 +668,10 @@ body.fs:not(.cv) #presets { display: none; }
 
 /* Progress fill: a face-sized layer moved up with a transform. One linear animation
    runs it to the end while the timer runs, so it moves smoothly by sub-pixels on the
-   compositor; pausing sets its exact position (main.js, syncFill). */
+   compositor; pausing sets its exact position (main.js, syncFill), snapped to device
+   pixels. No will-change: a layer kept up for good is clipped by the face's rounded
+   corners through a mask, which the Windows GPU compositor draws without
+   anti-aliasing. The running animation promotes it only while it runs. */
 #progress-fill {
   position: absolute;
   inset: 0;
@@ -670,7 +679,6 @@ body.fs:not(.cv) #presets { display: none; }
   background: var(--c-fill);
   border-radius: var(--shape-xl-inc) var(--shape-xl-inc) 0 0;
   transform: translateY(100%);
-  will-change: transform;
   transition: background-color var(--spring-slow-effects);
 }
 
@@ -687,7 +695,7 @@ body.fs:not(.cv) .sw-indicator {
   pointer-events: none;
 }
 
-body.fs:not(.cv)[data-pendulum-idle="true"] .sw-indicator { opacity: 1; }
+body.fs:not(.cv)[data-sw-idle="true"] .sw-indicator { opacity: 1; }
 body.fs:not(.cv) { cursor: none; }
 body.fs #time { --t: min(26cqw, 40cqh); }
 body.fs #time.long { --t: min(18cqw, 34cqh); }
@@ -770,8 +778,11 @@ body.ps-active { cursor: none; }
   border-radius: var(--shape-xl-inc);
   background: var(--c-surface);
   color: var(--c-on-surface-variant);
-  font-size: 18px;
+  /* M3 body-large */
+  font-size: 16px;
+  line-height: 24px;
   font-weight: 400;
+  letter-spacing: 0.031em;
 }
 
 @media (max-width: 599.98px) {
@@ -821,38 +832,30 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
 }
 .sheet-title { margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; color: var(--c-on-surface); }
 
-/* Digit size on a phone: while its slider is dragged, the sheet fades away (all but
-   the slider) so the digits behind it show at their new size. */
-@property --peek-scrim { syntax: '<number>'; inherits: true; initial-value: 1; }
-.settings-sheet { transition: --peek-scrim var(--spring-fast-effects); }
+/* Digit size on a phone: while its slider is dragged, the sheet goes see-through and
+   only that slider stays, as a card, so the digits behind it show at their new size.
+   visibility (not opacity) hides the rest: it reaches into the tabs' shadow header,
+   and the kept item turns itself visible again. */
 .settings-sheet.peek {
   --m3e-bottom-sheet-container-color: transparent;
   --m3e-bottom-sheet-scrim-opacity: 0%;
   --m3e-bottom-sheet-modal-elevation: 0;
   --m3e-bottom-sheet-handle-color: transparent;
 }
-.settings-sheet .settings > *,
-.settings-sheet .settings__section > *,
-.settings-sheet .sheet-title { transition: opacity var(--spring-fast-effects); }
 .settings-sheet.peek .sheet-title,
-.settings-sheet.peek .settings > :not(:has(.peek-keep)),
-.settings-sheet.peek .settings__section > :not(.peek-keep) { opacity: 0; }
-/* The slider that stays becomes a small card, so its label reads over the face. */
-.settings-sheet .peek-keep {
-  border-radius: var(--shape-xl);
-  transition: background-color var(--spring-fast-effects), box-shadow var(--spring-fast-effects), padding var(--spring-fast-spatial), margin var(--spring-fast-spatial);
-}
+.settings-sheet.peek .settings { visibility: hidden; }
 .settings-sheet.peek .peek-keep {
+  visibility: visible;
+  border-radius: var(--shape-xl);
   background: var(--md-sys-color-surface-container-high);
   box-shadow: 0 2px 6px 2px rgb(0 0 0 / 0.15), 0 1px 2px rgb(0 0 0 / 0.3);
-  padding-inline: 12px;
-  margin-inline: -12px;
 }
 
-/* The side sheet (≥600px): a modal <dialog> on the leading edge. */
+/* The side sheet (≥600px): a modal <dialog> on the trailing edge (M3 side sheets sit
+   on the right, away from the navigation rail; on the left in right-to-left). */
 .side-sheet {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 0 0 0 auto;
   width: min(400px, calc(100vw - 56px));
   max-width: none;
   height: 100dvh;
@@ -860,7 +863,7 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0 var(--shape-xl) var(--shape-xl) 0;
+  border-radius: var(--shape-xl) 0 0 var(--shape-xl);
   background: var(--md-sys-color-surface-container-low);
   color: var(--c-on-surface);
   display: none;
@@ -868,48 +871,75 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
   overflow: hidden;
   font-family: var(--app-font);
 }
+.side-sheet:dir(rtl) { inset: 0 auto 0 0; border-radius: 0 var(--shape-xl) var(--shape-xl) 0; --side-from: -100%; }
 .side-sheet[open] { display: flex; animation: side-in var(--spring-default-spatial) both; }
 .side-sheet::backdrop { background: rgb(0 0 0 / 0.32); animation: fade-in var(--spring-default-effects) both; }
-.side-sheet.closing { animation: side-out 200ms cubic-bezier(0.3, 0, 0.8, 0.15) both; }
-.side-sheet.closing::backdrop { animation: fade-out 200ms linear both; }
-@keyframes side-in { from { transform: translateX(-100%); } }
-@keyframes side-out { to { transform: translateX(-100%); } }
+.side-sheet.closing { animation: side-out 200ms cubic-bezier(0.3, 0, 0.8, 0.15) both; } /* M3 emphasized accelerate: exits leave quickly, without a spring's overshoot */
+.side-sheet.closing::backdrop { animation: fade-out var(--spring-fast-effects) both; }
+@keyframes side-in { from { transform: translateX(var(--side-from, 100%)); } }
+@keyframes side-out { to { transform: translateX(var(--side-from, 100%)); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
+/* M3 side sheet: headline title-large, 24px start padding, close button at the end. */
 .side-sheet__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 12px 8px 24px;
+  padding: 16px 12px 4px 24px;
 }
 .side-sheet__header h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; }
-.side-sheet__body { flex: 1; overflow-y: auto; padding: 0 24px 24px; overscroll-behavior: contain; }
+.side-sheet__body { flex: 1; overflow-y: auto; padding: 0 16px 24px; overscroll-behavior: contain; scrollbar-width: thin; }
 
 /* ---------------------------------------------------------------- settings */
 
-.settings {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 24px;
-  user-select: none;
-}
+.settings { display: flex; flex-direction: column; padding-bottom: 24px; user-select: none; }
 
-.settings__section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 0 12px;
+/* Tabs: General, then one per mode. The header stays at the top while a tab scrolls. */
+.settings-tabs {
+  --m3e-tab-padding-start: 4px;
+  --m3e-tab-padding-end: 4px;
+  --m3e-tab-icon-size: 24px;
 }
+/* Five tabs on the narrowest phones: a step under title-small, never truncated. */
+@media (max-width: 380px) { .settings-tabs { --m3e-tab-font-size: 13px; } }
+.settings-sheet .settings-tabs { margin-inline: -8px; }
 
-/* M3 type: section titles title-small, labels body-large, notes body-medium. */
+.settings__panel { display: flex; flex-direction: column; padding-top: 8px; }
+
+.settings__section { display: flex; flex-direction: column; padding-top: 12px; }
+
+/* M3 type: group titles title-small in primary, headlines body-large, notes body-medium. */
 .settings__title {
-  margin: 8px 0 4px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 16px 8px;
   font-size: 14px;
+  line-height: 20px;
   font-weight: 500;
   letter-spacing: 0.007em;
   color: var(--c-primary);
 }
+.settings__shared {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--c-on-surface-variant);
+}
+
+/* Segmented list (M3 Expressive): contained items 2px apart, large outer corners,
+   extra-small inner corners. */
+.settings__group { display: flex; flex-direction: column; gap: 2px; }
+.settings__item {
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-bright);
+  transition: border-radius var(--spring-fast-spatial), background-color var(--spring-default-effects);
+}
+/* The first and last items that show get the large corners. */
+.settings__group > .settings__item:not([hidden]):not(.settings__item:not([hidden]) ~ *) { border-start-start-radius: 16px; border-start-end-radius: 16px; }
+.settings__group > .settings__item:not([hidden]):not(:has(~ .settings__item:not([hidden]))) { border-end-start-radius: 16px; border-end-end-radius: 16px; }
 
 .settings__row {
   display: flex;
@@ -917,23 +947,14 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
   justify-content: space-between;
   gap: 16px;
   min-height: 56px;
-  padding-block: 8px;
+  padding: 10px 16px;
 }
 .settings__switch { cursor: pointer; }
-
 .settings__row > .settings__label { flex: 1 1 auto; min-width: 0; }
 .settings__row > :last-child:not(.settings__label) { flex: none; }
 
-.settings__label {
-  display: flex;
-  flex-direction: column;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-  letter-spacing: 0.031em;
-  color: var(--c-on-surface);
-}
-
+.settings__label { display: flex; flex-direction: column; color: var(--c-on-surface); }
+.settings__headline { font-size: 16px; line-height: 24px; font-weight: 400; letter-spacing: 0.031em; }
 .settings__note {
   margin-top: 2px;
   font-size: 14px;
@@ -943,50 +964,70 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
   color: var(--c-on-surface-variant);
 }
 
-.settings__block {
+.settings__block { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
+
+/* Single choice from four or more: list items, the chosen one checked and emphasised. */
+.settings__option {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 10px 0;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  color: var(--c-on-surface);
+  cursor: pointer;
+  position: relative;
 }
+.settings__option .settings__label { flex: 1; }
+.settings__option > .app-icon { flex: none; width: 24px; height: 24px; color: var(--md-sys-color-on-secondary-container); opacity: 0; transform: scale(0.4); transition: opacity var(--spring-fast-effects), transform var(--spring-fast-spatial); }
+.settings__option[aria-checked="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-radius: 16px; }
+.settings__option[aria-checked="true"] .settings__label,
+.settings__option[aria-checked="true"] .settings__note { color: var(--md-sys-color-on-secondary-container); }
+.settings__option[aria-checked="true"] .settings__headline { font-weight: 500; }
+.settings__option[aria-checked="true"] > .app-icon { opacity: 1; transform: none; }
+.settings__option::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--spring-fast-effects); }
+@media (hover: hover) { .settings__option:hover::before { opacity: 0.08; } }
+.settings__option:active::before { opacity: 0.1; }
+.settings__option:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: -3px; }
 
-/* Connected button groups: M3 small buttons keep their 16px side padding, so the
-   labels have room; a group that can't fit wraps to a second row. */
-.choice-group {
-  flex-wrap: wrap;
-  row-gap: 4px;
-}
-.choice-group > m3e-button { flex: 1 1 auto; --m3e-button-small-leading-space: 16px; --m3e-button-small-trailing-space: 16px; }
+/* Connected button groups span their item (M3) and stay on one line: labels keep
+   the small button's padding, and the buttons share the width. */
+.choice-group { display: flex; width: 100%; flex-wrap: nowrap; }
+.choice-group > m3e-button { flex: 1 1 auto; --m3e-button-small-leading-space: 12px; --m3e-button-small-trailing-space: 12px; }
 
-/* Sliders: the value label is kept inside the sheet at either end of the track. */
-/* The value label (48px wide, centred on the thumb) needs 24px beside the track
-   ends to stay inside the sheet. */
-.settings-slider { width: calc(100% - 32px); margin-inline: 16px; }
+/* The slider's value label (48px wide, centred on the thumb) needs room beside the
+   track ends to stay inside the item. */
+.settings-slider { width: calc(100% - 16px); margin-inline: 8px; }
 
 .settings__version {
-  margin-top: 8px;
+  margin: 20px 16px 0;
   font-size: 12px;
-  line-height: 1.5;
-  color: var(--md-sys-color-outline);
+  line-height: 16px;
+  letter-spacing: 0.033em;
+  color: var(--c-on-surface-variant);
 }
 
 .font-sample--round { font-family: "Allo Round", var(--app-font) !important; }
 .font-sample--sharp { font-family: "Allo Sharp", var(--app-font) !important; }
 
 .swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 44px));
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .swatch {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 11px;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
   border: 0;
-  border-radius: 22px;
+  border-radius: 50%;
   background: var(--swatch);
   color: #fff;
   font-size: 22px;
@@ -995,7 +1036,7 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
 }
 
 .swatch .app-icon { opacity: 0; transform: scale(0.4); transition: opacity var(--spring-fast-effects), transform var(--spring-fast-spatial); }
-.swatch.selected { border-radius: 14px; }
+.swatch.selected { border-radius: 32%; }
 .swatch.selected .app-icon { opacity: 1; transform: none; }
 .swatch:active { transform: scale(0.92); }
 .swatch:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 2px; }
@@ -1017,9 +1058,10 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
   display: flex;
   align-items: baseline;
   justify-content: center;
-  line-height: 1.2;
   padding-block: 4px;
-  font-size: 48px;
+  /* M3 display-medium */
+  font-size: 45px;
+  line-height: 52px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--md-sys-color-outline);
@@ -1092,7 +1134,8 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
   border-radius: 8px;
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
-  font: 500 13px/1.4 var(--app-font);
+  font: 500 12px/16px var(--app-font); /* M3 label-medium */
+  letter-spacing: 0.042em;
   text-align: center;
 }
 
@@ -1104,7 +1147,7 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
    default effects spring, and the digits morph to their new size and place. */
 ::view-transition-group(root) { animation-duration: 350ms; }
 ::view-transition-old(root),
-::view-transition-new(root) { animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+::view-transition-new(root) { animation-timing-function: cubic-bezier(0.34, 0.8, 0.34, 1); } /* M3 web curve for expressive default effects */
 
 /* ------------------------------------------------------------- short screens */
 

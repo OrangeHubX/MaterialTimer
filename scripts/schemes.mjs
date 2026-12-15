@@ -53,6 +53,12 @@ export const PAIRS = [
   ['on-surface', 'surface-container-high', 4.5, 'dialog text, side sheet'],
   ['inverse-on-surface', 'inverse-surface', 4.5, 'slider value label, snackbar'],
   ['outline', 'surface-container-low', 3, 'keypad digits not typed yet (display size)'],
+  ['on-surface', 'surface-bright', 4.5, 'settings list items'],
+  ['on-surface-variant', 'surface-bright', 4.5, 'settings notes in list items'],
+  ['on-surface-variant', 'surface-container-high', 4.5, 'analog numerals on the dial'],
+  ['primary', 'primary-container', 3, 'play button over the focus fill (non-text, clustered)'],
+  ['tertiary', '--app-break-container', 3, 'play button over the break fill (non-text, clustered)'],
+  ['primary-container', 'on-primary-container', 4.5, 'icons of tonal buttons over the fill'],
 ];
 
 /** Night light draws the digits in on-surface-variant, dimmer than on-surface. */

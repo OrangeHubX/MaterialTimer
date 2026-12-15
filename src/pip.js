@@ -47,6 +47,9 @@ export function createPiP(o) {
     base.href = document.baseURI;
     doc.head.append(base);
     doc.title = document.title;
+    const lock = doc.createElement('meta');
+    lock.name = 'darkreader-lock'; // the app has its own dark themes
+    doc.head.append(lock);
     // Copy the page's stylesheets: <link>s by URL, inline <style>s by text.
     document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
       if (node.tagName === 'LINK') {

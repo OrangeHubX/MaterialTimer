@@ -4,10 +4,14 @@
 import * as esbuild from 'esbuild';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { join, relative } from 'node:path';
+import { join, relative as relPath } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildSchemes, checkContrast } from './schemes.mjs';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
+// URL-style paths on every OS: the asset regexes and the service worker's precache
+// list need forward slashes, and Windows' path.relative gives backslashes.
+const relative = (from, to) => relPath(from, to).split('\\').join('/');
 const dist = join(root, 'dist');
 const serve = process.argv.includes('--serve');
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
