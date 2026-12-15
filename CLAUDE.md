@@ -32,7 +32,7 @@ Update it when you learn something new about M3E or m3e. m3.material.io renders 
   - copies `public/`;
   - fills `%APP_CSS%`, `%APP_JS%` and `%APP_VERSION%` into `src/index.html`;
   - writes the service worker's precache list and cache version into `dist/sw.js`.
-- The version comes from `package.json` (`3.2.0` → `v3.2`), injected as `__APP_VERSION__`.
+- The version comes from `package.json` (`3.2.1` → `v3.2`), injected as `__APP_VERSION__`.
 - Colour schemes are generated at build time by `scripts/schemes.mjs`, from `material/theme/2025` (M3 2025 colour spec, tonal-spot variant). They are injected as `__SCHEMES__` (`{ names, schemes, night }`), so no colour library ships.
   - The `material` package stays a dependency for this, and for `materialShapePath` in `analog.js` (tree-shaken, about 9 KB).
   - Its UI components are no longer used.
