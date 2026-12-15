@@ -130,8 +130,24 @@ export function stop() {
   ring = null;
 }
 
-/** Plays one round of a sound (settings preview, or the cue when a phase auto-starts). */
+let preview = null; // the GainNode of the round playing now, so a new one cuts it off
+
+/** Stops a round started by playOnce(), with a short release instead of a click. */
+export function stopPreview() {
+  if (!preview) return;
+  const out = preview;
+  preview = null;
+  const t = ctx.currentTime;
+  out.gain.cancelScheduledValues(t);
+  out.gain.setValueAtTime(out.gain.value, t);
+  out.gain.linearRampToValueAtTime(0, t + 0.06);
+  setTimeout(() => out.disconnect(), 100);
+}
+
+/** Plays one round of a sound (settings preview, or the cue when a phase auto-starts). Only one round plays at a time: a new one stops the last. */
 export function playOnce(kind, { volume = 70, audio } = {}) {
+  stopPreview();
+  if (ring?.audio && !ring.master) stop(); // a Classic preview still playing
   const level = Math.max(0, Math.min(1, volume / 100));
   if (kind === 'classic' || !PATTERNS[kind]) {
     if (!audio) return;
@@ -151,7 +167,11 @@ export function playOnce(kind, { volume = 70, audio } = {}) {
   out.connect(c.destination);
   const t = c.currentTime + 0.03;
   schedule(kind, out, t, t + 0.01);
-  setTimeout(() => out.disconnect(), 4000);
+  preview = out;
+  setTimeout(() => {
+    out.disconnect();
+    if (preview === out) preview = null;
+  }, 4000);
 }
 
 // ---------------------------------------------------------------------------

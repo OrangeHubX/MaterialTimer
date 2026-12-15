@@ -112,7 +112,8 @@ export function reveal(el, show) {
         { height: '0px', opacity: 0, overflow: 'clip' },
         { height: `${hgt}px`, opacity: 1, overflow: 'clip' },
       ],
-      { ...SPRING.defaultSpatial, easing: SPRING.defaultEffects.easing },
+      // Small, quick: the fast effects curve (no overshoot on a height), a little longer.
+      { duration: 250, easing: SPRING.fastEffects.easing },
     );
   } else {
     const hgt = el.getBoundingClientRect().height;
@@ -121,7 +122,7 @@ export function reveal(el, show) {
         { height: `${hgt}px`, opacity: 1, overflow: 'clip' },
         { height: '0px', opacity: 0, overflow: 'clip' },
       ],
-      { duration: 250, easing: SPRING.defaultEffects.easing },
+      { duration: SPRING.fastEffects.duration, easing: SPRING.fastEffects.easing },
     );
     a.onfinish = () => (el.hidden = true);
   }

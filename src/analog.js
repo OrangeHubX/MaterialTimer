@@ -28,9 +28,10 @@ const ease = (pts, t) => {
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 const HANDS = [
-  ['hour', 108, 54],
-  ['min', 112, 32],
-  ['sec', 118, 26],
+  // name, tail (y), tip (y), width
+  ['hour', 108, 54, 10],
+  ['min', 112, 32, 6],
+  ['sec', 118, 26, 2.5],
 ];
 // A dragged hand gives a step (a haptic tick) at each mark it passes: hours for
 // the hour hand, minutes for the others.
@@ -59,10 +60,18 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
     return `<text class="a-num" x="${x}" y="${y}">${i === 0 ? 12 : i}</text>`;
   }).join('');
   const line = (cls, y1, y2) => `<line class="${cls}" x1="100" y1="${y1}" x2="100" y2="${y2}"/>`;
+  // A visible hand is a filled stadium (a bar with round ends), not a stroked line:
+  // Chrome's GPU raster anti-aliases a filled path like the dial, while a thick
+  // stroke at an angle came out with stepped edges on Windows.
+  const bar = (cls, y1, y2, w) => {
+    const r = w / 2;
+    const [l, rt, top, bot] = [100 - r, 100 + r, y2, y1].map((v) => +v.toFixed(3));
+    return `<path class="${cls}" d="M${l} ${top}A${r} ${r} 0 0 1 ${rt} ${top}V${bot}A${r} ${r} 0 0 1 ${l} ${bot}Z"/>`;
+  };
   svg.innerHTML = `
     <path class="a-dial" d="${materialShapePath('cookie12Sided', 200)}"/>
     ${marks}${nums}
-    ${HANDS.map(([n, y1, y2]) => line(`a-hand a-${n}`, y1, y2)).join('')}
+    ${HANDS.map(([n, y1, y2, w]) => bar(`a-hand a-${n}`, y1, y2, w)).join('')}
     <circle class="a-hub" cx="100" cy="100" r="7"/>
     ${HANDS.map(([n, , y2]) => line(`a-grab a-hand a-grab-${n}`, 100, y2)).join('')}`;
 
