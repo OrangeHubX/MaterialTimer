@@ -45,6 +45,8 @@ export const PAIRS = [
   ['on-surface', '--app-break-surface', 4.5, 'labels on a break'],
   ['on-surface-variant', '--app-break-surface', 4.5, 'date, today line on a break'],
   ['on-surface-variant', '--app-break-container', 3, 'outlines and hints over the break fill'],
+  ['on-surface', 'surface-container-highest', 4.5, 'keypad keys'],
+  ['outline', 'surface-container-low', 3, 'keypad digits not typed yet (display size)'],
 ];
 
 /** Night light draws the digits in on-surface-variant, dimmer than on-surface. */

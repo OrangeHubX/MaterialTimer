@@ -2,7 +2,7 @@
 
 A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in Material 3 Expressive.
 
-- **Four modes:** Clock (digital or analog, with or without numerals; 12/24-hour, optional seconds, date and a ticking sound), Focus (Pomodoro with your own focus, break and cycle lengths, optional auto-start, an intention on the chip and a count of today's sessions), Timer (one-tap presets, your last three timers, any duration, renameable) and Stopwatch (with the pendulum).
+- **Four modes:** Clock (digital or analog, with or without numerals; 12/24-hour, optional seconds, date and a ticking sound), Focus (Pomodoro with your own focus, break and cycle lengths, optional auto-start, an intention on the chip and a count of today's sessions), Timer (one-tap presets, your last three timers, any duration, renameable) and Stopwatch (with an indicator: the pendulum, a wavy bar through each minute, sixty second dots, or a box-breathing circle).
 - **A clock everywhere:** Settings → Display can keep the time, or the time and date, at the top of the other modes, also in full screen.
 - **Quick to set:** click the time (or press T) and type it in place: hours first, two digits per field, Enter to start. On touch screens a keypad opens instead.
 - **Expressive digits:** light while idle, bold while running, with a spring between the two. Settings → Appearance → Digit size scales them from 70% to 130%.

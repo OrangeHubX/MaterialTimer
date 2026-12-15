@@ -25,7 +25,8 @@ const DEFAULTS = {
   tickVolume: 40, // 0..100
   miniClock: 'off', // 'off' | 'time' | 'datetime': a small clock in the other modes
   timeScale: 100, // digit size, percent
-  showPendulum: true,
+  showPendulum: true, // shows the stopwatch indicator (the v1.x key)
+  swIndicator: 'pendulum', // 'pendulum' | 'wave' | 'dots' | 'breath'
   showPendulumIdle: false,
   psEnabled: false,
   psMinutes: 5,
