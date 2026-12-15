@@ -35,6 +35,7 @@ import rounded_link from '@material-symbols/svg-400/rounded/link.svg';
 import rounded_coffee from '@material-symbols/svg-400/rounded/coffee.svg';
 import rounded_keyboard from '@material-symbols/svg-400/rounded/keyboard.svg';
 import rounded_close from '@material-symbols/svg-400/rounded/close.svg';
+import rounded_arrow_drop_down from '@material-symbols/svg-400/rounded/arrow_drop_down.svg';
 import rounded_flag from '@material-symbols/svg-400/rounded/flag.svg';
 import rounded_bar_chart from '@material-symbols/svg-400/rounded/bar_chart.svg';
 import rounded_bar_chart_fill from '@material-symbols/svg-400/rounded/bar_chart-fill.svg';
@@ -82,6 +83,7 @@ import sharp_link from '@material-symbols/svg-400/sharp/link.svg';
 import sharp_coffee from '@material-symbols/svg-400/sharp/coffee.svg';
 import sharp_keyboard from '@material-symbols/svg-400/sharp/keyboard.svg';
 import sharp_close from '@material-symbols/svg-400/sharp/close.svg';
+import sharp_arrow_drop_down from '@material-symbols/svg-400/sharp/arrow_drop_down.svg';
 import sharp_flag from '@material-symbols/svg-400/sharp/flag.svg';
 import sharp_bar_chart from '@material-symbols/svg-400/sharp/bar_chart.svg';
 import sharp_bar_chart_fill from '@material-symbols/svg-400/sharp/bar_chart-fill.svg';
@@ -131,6 +133,7 @@ const rounded = {
   'coffee': rounded_coffee,
   'keyboard': rounded_keyboard,
   'close': rounded_close,
+  'arrow_drop_down': rounded_arrow_drop_down,
   'flag': rounded_flag,
   'bar_chart': rounded_bar_chart,
   'bar_chart-fill': rounded_bar_chart_fill,
@@ -180,6 +183,7 @@ const sharp = {
   'coffee': sharp_coffee,
   'keyboard': sharp_keyboard,
   'close': sharp_close,
+  'arrow_drop_down': sharp_arrow_drop_down,
   'flag': sharp_flag,
   'bar_chart': sharp_bar_chart,
   'bar_chart-fill': sharp_bar_chart_fill,

@@ -270,6 +270,7 @@ In this app (`src/haptics.js`):
 - **Nav bar items have a 112px minimum** (`--m3e-nav-bar-vertical-item-width`). Five of them overflow a 360px screen, and the bar scrolls sideways; set it to `0px` so they share the width (each item is `flex: 1`).
 - **Filter chips** (`m3e-filter-chip-set`, `m3e-filter-chip`) are multi-select at heart. For a required single choice (the Insights filter), cancel `beforeinput` on the selected chip and deselect the others on `change`, as `choiceGroup()` does for buttons.
 - **Recolouring an icon button on a coloured container:** a standard icon button draws its icon in `on-surface-variant`. On a primary or secondary container, set `--md-sys-color-on-surface-variant` to that container's `on-*` role on the parent (the Insights week card, the face timer's card). The wavy progress indicator likewise takes `--md-sys-color-primary` and `--md-sys-color-secondary-container` (its track).
+- **Menus** (`m3e-menu`, `m3e-menu-item`, `m3e-divider`): put an `m3e-menu-trigger for="<menu id>"` inside the button that opens it. The menu is a popover, so it can live at the end of `<body>`. A plain item does not close the menu: call `menu.hide()` in its click handler. Icons go in the item's `icon` slot; leave them off where every item would repeat the same one.
 - Useful components not yet used: `m3e-list` (`segmented`), `m3e-toolbar`, `m3e-tooltip`, `m3e-expansion-panel`, `m3e-split-button` and `m3e-fab-menu`.
 
 ## Rendering on Windows
