@@ -480,13 +480,8 @@ body:not(.ps-active) #face.use-fill .t-wrap > * { color: inherit; }
 .analog:not(.numbers) .a-num { display: none; }
 .analog .a-hand {
   stroke-linecap: round;
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-  transition: transform var(--spring-fast-spatial);
   pointer-events: none;
 }
-.analog .a-hand.dragging { transition: none; }
-.analog .a-hand.springing { transition: transform var(--spring-bouncy); }
 .analog .a-grab {
   stroke: transparent;
   stroke-width: 22;

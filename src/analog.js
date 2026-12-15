@@ -6,9 +6,27 @@
 // Fidgets: a tap bounces the dial; any hand can be grabbed and turned, and springs
 // back to the time when let go. Listeners sit on the elements themselves (pointer
 // capture), so this also works after the face moves into a PiP window.
+//
+// Hands turn through the SVG `transform` attribute, animated here, never by a CSS
+// transform or transition: Chrome gives a CSS-transformed SVG element its own
+// compositor layer, and where the GPU compositor skips layer-edge anti-aliasing
+// (seen on Windows) the hand's long sides come out jagged. Drawn inside the SVG,
+// hands are anti-aliased like the dial.
 import { materialShapePath } from 'material/core/shapes';
 
 const NS = 'http://www.w3.org/2000/svg';
+// Springs as easing samples (the same curves as --spring-fast-spatial and
+// --spring-bouncy in app.css).
+const FAST = { ms: 425, pts: [0, 0.102, 0.323, 0.57, 0.784, 0.942, 1.039, 1.085, 1.094, 1.082, 1.06, 1.037, 1.018, 1.004, 0.995, 0.992, 0.991, 0.992, 0.995, 0.997, 0.999, 1, 1.001, 1.001, 1] };
+const BOUNCY = { ms: 950, pts: [0, 0.06, 0.212, 0.415, 0.634, 0.839, 1.011, 1.138, 1.217, 1.251, 1.248, 1.217, 1.17, 1.115, 1.061, 1.013, 0.976, 0.952, 0.938, 0.936, 0.941, 0.952, 0.965, 0.979, 0.992, 1.003, 1.01, 1.015, 1.016, 1.016, 1.013, 1.01, 1.007, 1.003, 1, 0.998, 1] };
+const ease = (pts, t) => {
+  if (t >= 1) return 1;
+  const x = Math.max(0, t) * (pts.length - 1);
+  const i = Math.floor(x);
+  return pts[i] + (pts[i + 1] - pts[i]) * (x - i);
+};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
 const HANDS = [
   ['hour', 108, 54],
   ['min', 112, 32],
@@ -41,25 +59,70 @@ export function createAnalog({ onGrab } = {}) {
     ${HANDS.map(([n, , y2]) => line(`a-grab a-hand a-grab-${n}`, 100, y2)).join('')}`;
 
   const hands = Object.fromEntries(
-    HANDS.map(([n]) => [n, { el: svg.querySelector(`.a-${n}`), grab: svg.querySelector(`.a-grab-${n}`), deg: null, held: false }]),
+    HANDS.map(([n]) => [
+      n,
+      { el: svg.querySelector(`.a-${n}`), grab: svg.querySelector(`.a-grab-${n}`), deg: null, shown: 0, anim: null, held: false },
+    ]),
   );
 
-  function show(hand) {
-    const t = `rotate(${hand.deg}deg)`;
-    hand.el.style.transform = t;
-    hand.grab.style.transform = t;
+  function paint(hand, deg) {
+    hand.shown = deg;
+    const t = `rotate(${deg.toFixed(3)} 100 100)`;
+    hand.el.setAttribute('transform', t);
+    hand.grab.setAttribute('transform', t);
+  }
+
+  // One frame loop for all hands, on the window that holds the face (the PiP
+  // window while it is open).
+  let frame = 0;
+  let frameWin = null;
+  function step() {
+    frame = 0;
+    const now = performance.now();
+    let busy = false;
+    for (const hand of Object.values(hands)) {
+      const a = hand.anim;
+      if (!a) continue;
+      const t = (now - a.start) / a.spring.ms;
+      paint(hand, a.from + (hand.deg - a.from) * ease(a.spring.pts, t));
+      if (t >= 1) hand.anim = null;
+      else busy = true;
+    }
+    if (busy) loop();
+  }
+  function loop() {
+    const win = svg.ownerDocument.defaultView;
+    if (!win) return;
+    if (frame && frameWin !== win) frameWin.cancelAnimationFrame(frame), (frame = 0);
+    if (!frame) (frameWin = win), (frame = win.requestAnimationFrame(step));
+  }
+
+  /** Moves a hand to `hand.deg`: at once, or with a spring from where it is now. */
+  function show(hand, spring) {
     hand.el.dataset.angle = String(((hand.deg % 360) + 360) % 360);
+    if (!spring || reduce.matches || hand.deg === hand.shown) {
+      hand.anim = null;
+      paint(hand, hand.deg);
+      return;
+    }
+    hand.anim = { from: hand.shown, start: performance.now(), spring };
+    loop();
   }
 
   /** Turns a hand to an angle the shortest way round. */
-  function turn(hand, target) {
+  function turn(hand, target, spring) {
     if (hand.held) return;
-    if (hand.deg === null) hand.deg = target;
-    else hand.deg += ((((target - hand.deg) % 360) + 540) % 360) - 180;
-    show(hand);
+    if (hand.deg === null) {
+      hand.deg = target;
+      show(hand, null);
+      return;
+    }
+    hand.deg += ((((target - hand.deg) % 360) + 540) % 360) - 180;
+    show(hand, spring);
   }
 
   let last = { now: Date.now(), seconds: false };
+  let bouncy = false; // the next set() springs back with the bouncy spring
 
   // Grab and turn a hand; it springs back to the time when let go.
   for (const hand of Object.values(hands)) {
@@ -72,8 +135,8 @@ export function createAnalog({ onGrab } = {}) {
       e.stopPropagation();
       hand.grab.setPointerCapture(e.pointerId);
       hand.held = true;
-      hand.el.classList.remove('springing');
-      hand.el.classList.add('dragging');
+      hand.anim = null;
+      hand.deg = hand.shown;
       hand.grab.classList.add('dragging');
       onGrab?.();
     });
@@ -81,16 +144,15 @@ export function createAnalog({ onGrab } = {}) {
       if (!hand.held) return;
       const target = angleAt(e);
       hand.deg += ((((target - hand.deg) % 360) + 540) % 360) - 180;
-      show(hand);
+      show(hand, null);
     });
     const release = () => {
       if (!hand.held) return;
       hand.held = false;
-      hand.el.classList.remove('dragging');
       hand.grab.classList.remove('dragging');
-      hand.el.classList.add('springing');
+      bouncy = true;
       api.set(Date.now(), last.seconds);
-      setTimeout(() => hand.el.classList.remove('springing'), 1000);
+      bouncy = false;
     };
     hand.grab.addEventListener('pointerup', release);
     hand.grab.addEventListener('pointercancel', release);
@@ -106,9 +168,10 @@ export function createAnalog({ onGrab } = {}) {
       const s = d.getSeconds();
       const m = d.getMinutes() + s / 60;
       const h = (d.getHours() % 12) + m / 60;
-      turn(hands.hour, h * 30);
-      turn(hands.min, m * 6);
-      turn(hands.sec, s * 6);
+      const spring = bouncy ? BOUNCY : FAST;
+      turn(hands.hour, h * 30, spring);
+      turn(hands.min, m * 6, spring);
+      turn(hands.sec, s * 6, spring);
       hands.sec.el.style.display = hands.sec.grab.style.display = seconds ? '' : 'none';
       svg.classList.toggle('numbers', numbers);
     },
