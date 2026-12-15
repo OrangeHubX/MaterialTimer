@@ -1,56 +1,60 @@
-/* Material Timer: app layout on top of the material (md3.io) component styles.
-   Colours are the --mtrl-sys-color-* roles theme.js writes; shapes are the M3 corner
-   scale; motion uses M3 Expressive springs (values from material's motion tokens). */
+/* Material Timer: app layout around @m3e/web components.
+   Colours are the --md-sys-color-* roles theme.js writes; shapes are the M3 corner
+   scale; motion uses the M3 Expressive springs (docs/m3-expressive.md). */
 
 :root {
   --app-font: "Allo Round", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mtrl-ref-typeface-brand: var(--app-font);
-  --mtrl-ref-typeface-plain: var(--app-font);
 
-  --c-surface: var(--mtrl-sys-color-surface);
-  --c-on-surface: var(--mtrl-sys-color-on-surface);
-  --c-on-surface-variant: var(--mtrl-sys-color-on-surface-variant);
-  --c-primary: var(--mtrl-sys-color-primary);
-  --c-primary-container: var(--mtrl-sys-color-primary-container);
-  --c-on-primary-container: var(--mtrl-sys-color-on-primary-container);
-  --c-page: var(--mtrl-sys-color-surface-container);
+  --c-surface: var(--md-sys-color-surface);
+  --c-on-surface: var(--md-sys-color-on-surface);
+  --c-on-surface-variant: var(--md-sys-color-on-surface-variant);
+  --c-primary: var(--md-sys-color-primary);
+  --c-page: var(--md-sys-color-surface-container);
+  --c-bar: var(--md-sys-color-surface-container);
+
+  /* The heights of the top bar and the navigation bar on compact screens (main.js). */
+  --top-room: 0px;
+  --bottom-room: 0px;
 
   /* Digit size (Settings → Appearance), set by theme.js. */
   --time-scale: 1;
+  /* The room above and below the time: the same on both sides, so the time is centred. */
+  --face-gap: 28px;
 
+  /* M3 corner scale (ShapeTokens). */
   --shape-xl: 28px;
   --shape-xl-inc: 32px;
   --shape-xxl: 48px;
 
+  /* M3 Expressive springs (Compose ExpressiveMotionTokens: spatial damping 0.6/0.8/0.8,
+     stiffness 800/380/200; effects damping 1, stiffness 3800/1600/800), sampled into
+     linear(). @m3e/web reads the --md-sys-motion-spring-* tokens. */
   --spring-fast-spatial: 425ms linear(0, 0.102, 0.323, 0.57, 0.784, 0.942, 1.039, 1.085, 1.094, 1.082, 1.06, 1.037, 1.018, 1.004, 0.995, 0.992, 0.991, 0.992, 0.995, 0.997, 0.999, 1, 1.001, 1.001, 1);
   --spring-default-spatial: 450ms linear(0, 0.055, 0.18, 0.332, 0.483, 0.619, 0.733, 0.823, 0.891, 0.94, 0.973, 0.994, 1.007, 1.013, 1.015, 1.015, 1.013, 1.011, 1.009, 1.006, 1.005, 1.003, 1.002, 1.001, 1);
   --spring-slow-spatial: 625ms linear(0, 0.056, 0.182, 0.335, 0.488, 0.624, 0.738, 0.827, 0.895, 0.943, 0.975, 0.996, 1.007, 1.013, 1.015, 1.015, 1.013, 1.011, 1.008, 1.006, 1.004, 1.003, 1.002, 1.001, 1);
   --spring-fast-effects: 175ms linear(0, 0.075, 0.227, 0.39, 0.537, 0.657, 0.751, 0.822, 0.874, 0.912, 0.939, 0.958, 0.971, 0.98, 0.987, 0.991, 0.994, 0.996, 0.997, 0.998, 0.999, 0.999, 0.999, 1, 1);
   --spring-default-effects: 250ms linear(0, 0.066, 0.203, 0.355, 0.496, 0.616, 0.713, 0.788, 0.845, 0.888, 0.92, 0.943, 0.96, 0.971, 0.98, 0.986, 0.99, 0.993, 0.995, 0.997, 0.998, 0.998, 0.999, 0.999, 1);
   --spring-slow-effects: 350ms linear(0, 0.065, 0.2, 0.351, 0.491, 0.611, 0.708, 0.783, 0.841, 0.885, 0.917, 0.941, 0.958, 0.97, 0.979, 0.985, 0.99, 0.993, 0.995, 0.997, 0.998, 0.998, 0.999, 0.999, 1);
-  /* An underdamped spring (damping 0.4) for the fidgets: a visible overshoot that
-     settles. The digits' weight uses the fast spatial curve, quicker: start and
-     pause should feel immediate. */
-  --spring-bouncy: 950ms linear(0, 0.06, 0.212, 0.415, 0.634, 0.839, 1.011, 1.138, 1.217, 1.251, 1.248, 1.217, 1.17, 1.115, 1.061, 1.013, 0.976, 0.952, 0.938, 0.936, 0.941, 0.952, 0.965, 0.979, 0.992, 1.003, 1.01, 1.015, 1.016, 1.016, 1.013, 1.01, 1.007, 1.003, 1, 0.998, 1);
   --spring-weight: 400ms linear(0, 0.102, 0.323, 0.57, 0.784, 0.942, 1.039, 1.085, 1.094, 1.082, 1.06, 1.037, 1.018, 1.004, 0.995, 0.992, 0.991, 0.992, 0.995, 0.997, 0.999, 1, 1.001, 1.001, 1);
-
-  /* The wavy progress bar's wave drifts slowly: a quarter wavelength per second. */
-  --mtrl-progress-wave-speed: 0.25;
+  --md-sys-motion-spring-fast-spatial: var(--spring-fast-spatial);
+  --md-sys-motion-spring-default-spatial: var(--spring-default-spatial);
+  --md-sys-motion-spring-slow-spatial: var(--spring-slow-spatial);
+  --md-sys-motion-spring-fast-effects: var(--spring-fast-effects);
+  --md-sys-motion-spring-default-effects: var(--spring-default-effects);
+  --md-sys-motion-spring-slow-effects: var(--spring-slow-effects);
 }
 
 :root[data-font="sharp"] {
   --app-font: "Allo Sharp", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-/* Where the fill's top edge crosses the digits (set from JS each frame while it does). */
-@property --split {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 100000px;
+/* Touch screens have no hover: a state layer left on after a tap would stick. */
+@media (hover: none) {
+  :root { --md-sys-state-hover-state-layer-opacity: 0%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --mtrl-progress-wave-speed: 0; }
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -61,6 +65,8 @@ html, body {
   height: 100%;
   overflow: hidden;
 }
+
+html { background: var(--c-page); transition: background-color var(--spring-slow-effects); }
 
 body {
   font-family: var(--app-font);
@@ -78,10 +84,11 @@ body:not(.ready) #face-inner { opacity: 0; }
 
 .app-icon {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 1em;
+  height: 1em;
   fill: currentColor;
 }
+
 
 /* ------------------------------------------------------------------ layout */
 
@@ -104,19 +111,10 @@ body:not(.ready) #face-inner { opacity: 0; }
   overflow-y: auto;
   scrollbar-width: none;
   background: var(--c-page);
+  transition: background-color var(--spring-slow-effects);
 }
 
-#rail .mtrl-navigation-rail {
-  position: static;
-  height: auto;
-  background: transparent;
-}
-
-#rail .mtrl-navigation-rail__label {
-  left: 4px;
-  inline-size: calc(100% - 8px);
-  text-overflow: clip;
-}
+#rail m3e-nav-rail { --m3e-nav-rail-container-color: transparent; background: transparent; }
 
 .rail-actions {
   display: flex;
@@ -147,12 +145,14 @@ body:not(.ready) #face-inner { opacity: 0; }
      a tertiary-tinted surface with tertiary digits and fill. */
   --c-face: var(--c-surface);
   --c-accent: var(--c-primary);
-  --c-fill: var(--c-primary-container);
-  --c-on-fill: var(--c-on-primary-container);
-  --c-track: var(--mtrl-sys-color-secondary-container);
+  --c-fill: var(--md-sys-color-primary-container);
+  --c-on-fill: var(--md-sys-color-on-primary-container);
+  --c-track: var(--md-sys-color-secondary-container);
   --c-digits: var(--c-accent);
+  --c-dot: var(--md-sys-color-surface-container-highest);
 }
 
+/* Breaks: the face, its fill, its buttons and chip all move to the break roles. */
 #face[data-phase="short"],
 #face[data-phase="long"] {
   --c-face: var(--app-break-surface);
@@ -160,26 +160,36 @@ body:not(.ready) #face-inner { opacity: 0; }
   --c-fill: var(--app-break-container);
   --c-on-fill: var(--app-on-break-container);
   --c-track: var(--app-break-container);
+  --c-dot: color-mix(in srgb, var(--app-break-accent) 22%, transparent);
 }
 
 /* Night light: dim digits whatever the phase. */
 :root[data-night] #face { --c-digits: var(--c-on-surface-variant); }
 
-/* On a break the face's buttons move to the tertiary roles too. */
+/* On a break the face's components take the tertiary roles: filled buttons
+   tertiary, tonal buttons the break tonal, which stands apart from both the break
+   surface and the break fill. */
 #face[data-phase="short"] #face-inner,
-#face[data-phase="long"] #face-inner {
-  --mtrl-sys-color-primary: var(--mtrl-sys-color-tertiary);
-  --mtrl-sys-color-on-primary: var(--mtrl-sys-color-on-tertiary);
+#face[data-phase="long"] #face-inner,
+body[data-phase="short"] :is(#bottom-nav, #top-bar, #rail),
+body[data-phase="long"] :is(#bottom-nav, #top-bar, #rail) {
+  --md-sys-color-primary: var(--md-sys-color-tertiary);
+  --md-sys-color-on-primary: var(--md-sys-color-on-tertiary);
+  --md-sys-color-secondary-container: var(--app-break-tonal);
+  --md-sys-color-on-secondary-container: var(--app-on-break-tonal);
 }
 
-/* The wavy bar takes its colours from the system roles: point them at the phase. */
-#face .wave-bar {
-  --mtrl-sys-color-primary: var(--c-accent);
-  --mtrl-sys-color-secondary-container: var(--c-track);
+/* The bars outside the face follow the break too. */
+body[data-phase="short"],
+body[data-phase="long"] { --c-bar: var(--app-break-bar); }
+@media (min-width: 600px) {
+  body[data-phase="short"],
+  body[data-phase="long"] { --c-page: var(--app-break-bar); }
 }
 
-/* Three rows: whatever shows above and below, the time sits at the face's centre.
-   A group that needs more room than its half takes it from the other one. */
+/* Three rows: whatever shows above and below, the time sits at the centre of the
+   space between the bars. The top group's bottom and the bottom group's top are the
+   same distance (--face-gap) from the digits' glyphs. */
 #face-inner {
   position: relative;
   z-index: 1;
@@ -188,7 +198,7 @@ body:not(.ready) #face-inner { opacity: 0; }
   display: grid;
   grid-template-rows: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   justify-items: center;
-  padding: 24px;
+  padding: calc(24px + var(--top-room)) 24px calc(24px + var(--bottom-room));
   transition: opacity var(--spring-fast-effects), transform var(--spring-fast-spatial);
 }
 
@@ -199,8 +209,8 @@ body:not(.ready) #face-inner { opacity: 0; }
   max-width: 100%;
 }
 
-#face-top { align-self: end; padding-bottom: 16px; }
-#face-bottom { align-self: start; }
+#face-top { align-self: end; padding-bottom: var(--face-gap); gap: 12px; }
+#face-bottom { align-self: start; padding-top: var(--face-gap); gap: 20px; }
 #face-mid { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 
 #face.switching #face-inner {
@@ -220,7 +230,7 @@ body:not(.ready) #face-inner { opacity: 0; }
     justify-content: flex-end;
     align-items: center;
     gap: 8px;
-    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
     pointer-events: none;
   }
   #top-actions { display: flex; pointer-events: auto; }
@@ -230,15 +240,15 @@ body:not(.ready) #face-inner { opacity: 0; }
     position: fixed;
     inset: auto 0 0 0;
     z-index: 3;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--c-bar);
+    transition: background-color var(--spring-slow-effects);
   }
+  #bottom-nav m3e-nav-bar { --m3e-nav-bar-container-color: transparent; }
   #stage { padding: 0; }
   #face { border-radius: 0; }
-  /* The same room top and bottom, so the time stays at the face's centre. */
-  #face-inner { padding-block: var(--bar-room) calc(var(--bar-room) + env(safe-area-inset-bottom)); }
-}
-
-@media (max-width: 599.98px) {
-  :root { --bar-room: 84px; }
+  #face-inner { padding: calc(16px + var(--top-room)) 16px calc(16px + var(--bottom-room)); }
+  :root { --face-gap: 24px; }
 }
 
 /* Full screen: the face takes the whole screen; the rail floats over it. */
@@ -250,7 +260,6 @@ body.fs #face { border-radius: 0; }
 /* ------------------------------------------------------------- the face */
 
 #mini-clock {
-  margin-bottom: 16px;
   font-size: 16px;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -264,33 +273,38 @@ body.fs #face { border-radius: 0; }
   align-items: center;
   /* The link button's 48px target must not reach over the chip. */
   gap: 12px;
-  margin-bottom: 16px;
 }
 
-.link-btn.mtrl-icon-button { color: var(--c-on-surface-variant); }
+.link-btn { color: var(--c-on-surface-variant); }
 
-.mode-chip.mtrl-chip { pointer-events: none; transition: background-color var(--spring-slow-effects), outline-color var(--spring-slow-effects); }
-.mode-chip.editable.mtrl-chip { pointer-events: auto; cursor: pointer; }
+.mode-chip {
+  pointer-events: none;
+  --m3e-chip-icon-size: 18px;
+  transition: background-color var(--spring-slow-effects);
+  border-radius: 8px;
+}
+.mode-chip.editable { pointer-events: auto; cursor: pointer; }
 
 /* On a break the chip turns into a tonal tertiary chip. */
-#face[data-phase="short"] .mode-chip.mtrl-chip,
-#face[data-phase="long"] .mode-chip.mtrl-chip {
+#face[data-phase="short"] .mode-chip,
+#face[data-phase="long"] .mode-chip {
   background: var(--app-break-container);
-  outline-color: transparent;
-  --mtrl-chip-label-color: var(--app-on-break-container);
-  --mtrl-chip-leading-color: var(--app-on-break-container);
+  --m3e-outlined-chip-outline-color: transparent;
+  --m3e-chip-label-text-color: var(--app-on-break-container);
+  --m3e-chip-icon-color: var(--app-on-break-container);
+  --m3e-chip-unselected-leading-icon-color: var(--app-on-break-container);
 }
 
 .mode-dot {
   display: block;
   width: 8px;
   height: 8px;
-  margin: 4px;
+  margin: 5px;
   border-radius: 50%;
   background: var(--c-accent);
 }
 
-.mode-cup { display: none; width: 18px; height: 18px; }
+.mode-cup { display: none; }
 #face[data-phase="short"] .mode-cup,
 #face[data-phase="long"] .mode-cup { display: block; }
 #face[data-phase="short"] .mode-dot,
@@ -308,24 +322,20 @@ body.fs #face { border-radius: 0; }
   align-items: center;
   gap: 8px;
   height: 12px;
-  margin-bottom: 12px;
 }
 
 #today {
-  min-height: 1.4em;
   font-size: 14px;
   font-weight: 400;
   letter-spacing: 0.016em;
   color: var(--c-on-surface-variant);
 }
 
-#today:empty { visibility: hidden; }
-
 .sdot {
   width: 12px;
   height: 12px;
   border-radius: 6px;
-  background: var(--mtrl-sys-color-surface-container-highest);
+  background: var(--c-dot);
   transition: width var(--spring-fast-spatial), background-color var(--spring-default-effects);
 }
 
@@ -346,13 +356,13 @@ body.fs #face { border-radius: 0; }
 .pline {
   width: 4px;
   height: 6px;
-  background: var(--mtrl-sys-color-surface-variant);
+  background: var(--md-sys-color-surface-variant);
   border-radius: 2px;
   transition: height 0.08s linear, background 0.08s linear;
 }
 
 .pline.active { height: 14px; background: var(--c-primary); }
-.pline.adj-1 { height: 10px; background: var(--mtrl-sys-color-outline-variant); }
+.pline.adj-1 { height: 10px; background: var(--md-sys-color-outline-variant); }
 .pline.adj-2 { height: 8px; background: var(--c-on-surface-variant); }
 
 /* The other stopwatch indicators (indicators.js): one shows, by data-kind. */
@@ -362,66 +372,37 @@ body.fs #face { border-radius: 0; }
   align-items: center;
   width: 280px;
   max-width: 100%;
-  min-height: 14px;
   transition: opacity 0.3s;
 }
-#sw-ind[hidden] { display: none; }
 #sw-ind > * { display: none; }
 #sw-ind[data-kind="wave"] > .ind-wave,
-#sw-ind[data-kind="dots"] > .ind-dots,
-#sw-ind[data-kind="breath"] > .ind-breath { display: flex; }
+#sw-ind[data-kind="ripple"] > .ind-ripple { display: block; }
+#sw-ind[data-kind="dots"] > .ind-dots { display: grid; }
 
-/* Wave: a thin wavy bar through each minute; still while paused. */
-#sw-ind .ind-wave {
-  width: 200px;
-  --mtrl-sys-color-primary: var(--c-accent);
-  --mtrl-sys-color-secondary-container: var(--c-track);
-}
-#sw-ind .ind-wave[data-theme="sw-still"] { --mtrl-progress-wave-speed: 0; }
+/* Wave: a travelling wave, drawn on canvas in the accent. */
+.ind-wave { width: 216px; height: 20px; color: var(--c-accent); mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent); }
 
 /* Dots: 60 seconds, two rows of 30 in groups of five. */
-#sw-ind[data-kind="dots"] > .ind-dots { display: grid; }
 .ind-dots { grid-template-columns: repeat(6, auto); gap: 6px 9px; }
 .ind-dot-group { display: flex; gap: 3px; }
 .ind-dot-group span {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--mtrl-sys-color-outline-variant);
-  transition: transform 0.2s, background-color 0.2s;
+  background: var(--md-sys-color-outline-variant);
+  transition: transform var(--spring-fast-spatial), background-color var(--spring-fast-effects);
 }
 .ind-dot-group span.done { background: var(--c-accent); }
 .ind-dot-group span.now { background: var(--c-accent); transform: scale(1.75); }
 
-/* Breathe: a soft orb, 4 s in, hold, out, hold. */
-.ind-breath { align-items: center; gap: 12px; }
-.ind-breath__orb {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--c-accent) 14%, transparent);
-}
-.ind-breath__core {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--c-accent);
-  transform: scale(0.5);
-}
-.ind-breath__label {
-  min-width: 84px;
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  color: var(--c-on-surface-variant);
-}
+/* Ripple: a grainy ring from a dot, once a second (ripple.js). */
+.ind-ripple { width: 72px; height: 72px; color: var(--c-accent); }
 
 /* The digits. Size: --t per context (below), times the user's Digit size.
    Weight springs from light (idle, paused) to bold (running). */
 #time {
   --t: min(23cqw, 30cqh);
+  position: relative;
   display: flex;
   justify-content: center;
   max-width: 100%;
@@ -439,35 +420,72 @@ body.fs #face { border-radius: 0; }
 #face[data-app-mode="clock"] #time { --t: min(24cqw, 36cqh); font-weight: 400; }
 #face.running #time { font-weight: 600; }
 
-/* The part that moves: bounces and the colour split happen here, so the click
-   target (#time) never changes size under the pointer. Padding gives glyph
-   overshoot room inside the box that background-clip: text paints. */
-#time .t-wrap {
-  display: flex;
-  align-items: baseline;
-  padding: 0.14em 0.06em;
-  margin: -0.14em -0.06em;
+/* The part that moves (bounces) and carries both colour layers. Its box is trimmed
+   to the glyphs: the font's space above the digits and below their baseline
+   (measured in main.js, measureTrim) is taken off, so the gaps around the time are
+   what they look like. */
+#time .t-move {
+  position: relative;
+  display: block;
+  margin-block: calc(var(--trim-top, 0.15) * -1em) calc(var(--trim-bottom, 0.15) * -1em);
   transform-origin: 50% 55%;
-  --c-above: var(--c-digits);
 }
 
-#time.clickable { cursor: pointer; border-radius: var(--shape-xl); outline-offset: 8px; }
-#time:focus-visible { outline: 3px solid var(--mtrl-sys-color-secondary); }
+.t-layer {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+}
 
-#time .t-secs {
+.t-wrap { color: var(--c-digits); transition: color var(--spring-slow-effects); }
+
+/* The copy over the fill: on-fill colour, shown only below the fill's edge. */
+.t-over {
+  position: absolute;
+  inset: 0;
+  color: var(--c-on-fill);
+  clip-path: inset(var(--split, 100000px) -50% -50% -50%);
+  pointer-events: none;
+  transition: color var(--spring-slow-effects);
+}
+#face:not(.use-fill) .t-over,
+body.ps-active .t-over { display: none; }
+
+/* Rolling digits (digits.js). Each cell clips its glyph while it rolls; the old
+   glyph is drawn by ::after, one cell above or below. */
+.t-layer .d { position: relative; display: inline-block; }
+.t-layer .d .g { display: inline-block; }
+.t-layer .d.rolling {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+}
+.t-layer .d .g[data-prev]::after {
+  content: attr(data-prev);
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+.t-layer .d[data-dir="down"] .g[data-prev]::after { top: 100%; }
+.t-layer .d[data-dir="up"] .g[data-prev]::after { bottom: 100%; }
+
+.t-layer .t-secs {
   font-size: 0.42em;
   margin-inline-start: 0.12em;
   color: var(--c-on-surface-variant);
   font-weight: 500;
 }
+.t-layer.t-over .t-secs, .t-layer.t-over .t-period { color: inherit; }
 
-#time .t-period {
+.t-layer .t-period {
   font-size: 0.24em;
   margin-inline-start: 0.3em;
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--c-on-surface-variant);
 }
+
+#time.clickable { cursor: pointer; border-radius: var(--shape-xl); outline-offset: 8px; }
+#time:focus-visible { outline: 3px solid var(--md-sys-color-secondary); }
 
 /* Timer: set the time in place (mouse, pen, keyboard). */
 .t-edit {
@@ -476,8 +494,8 @@ body.fs #face { border-radius: 0; }
   font-weight: 400;
 }
 
-#time.editing .t-wrap { display: none; }
-#time.editing .t-edit { display: flex; }
+#time.editing .t-move { display: none; }
+#time.editing .t-edit { display: flex; margin-block: calc(var(--trim-top, 0.15) * -1em) calc(var(--trim-bottom, 0.15) * -1em); }
 
 .t-edit input {
   width: 1.3em;
@@ -498,17 +516,15 @@ body.fs #face { border-radius: 0; }
 .t-edit input::selection { background: transparent; color: inherit; }
 
 .t-edit input:focus {
-  background: var(--mtrl-sys-color-primary-container);
-  color: var(--mtrl-sys-color-on-primary-container);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 
 .t-edit .t-colon { color: var(--c-on-surface-variant); }
 
 #subline {
-  min-height: 1.5em;
-  margin-top: 12px;
-  padding-block: 0.12em;
   font-size: clamp(16px, min(3.2cqw, 4cqh), 40px);
+  line-height: 1.3;
   font-weight: 400;
   color: var(--c-on-surface-variant);
   text-align: center;
@@ -524,16 +540,13 @@ body.fs #face { border-radius: 0; }
   letter-spacing: 0.016em;
 }
 
-/* Colour on colour: over the fill, text takes the fill's on-colour. */
-body:not(.ps-active) #face.use-fill .t-wrap,
+/* Colour on colour: over the fill, the line under the time takes the fill's on-colour. */
 body:not(.ps-active) #face.use-fill #subline {
   color: transparent;
-  background-image: linear-gradient(to bottom, var(--c-above) var(--split), var(--c-on-fill) var(--split));
+  background-image: linear-gradient(to bottom, var(--c-above) var(--split, 100000px), var(--c-on-fill) var(--split, 100000px));
   -webkit-background-clip: text;
   background-clip: text;
 }
-
-body:not(.ps-active) #face.use-fill .t-wrap > * { color: inherit; }
 
 /* Analog face */
 #analog-slot {
@@ -548,8 +561,8 @@ body:not(.ps-active) #face.use-fill .t-wrap > * { color: inherit; }
 #face { touch-action: pan-y pinch-zoom; }
 
 .analog { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; transform-origin: 50% 50%; }
-.analog .a-dial { fill: var(--mtrl-sys-color-surface-container-high); }
-.analog .a-mark { fill: var(--mtrl-sys-color-outline-variant); }
+.analog .a-dial { fill: var(--md-sys-color-surface-container-high); }
+.analog .a-mark { fill: var(--md-sys-color-outline-variant); }
 .analog .a-num {
   fill: var(--c-on-surface-variant);
   font: 500 13px var(--app-font);
@@ -572,7 +585,7 @@ body:not(.ps-active) #face.use-fill .t-wrap > * { color: inherit; }
 .analog .a-grab.dragging { cursor: grabbing; }
 .analog .a-hour { stroke: var(--c-primary); stroke-width: 10; }
 .analog .a-min { stroke: var(--c-on-surface); stroke-width: 6; }
-.analog .a-sec { stroke: var(--mtrl-sys-color-tertiary); stroke-width: 2.5; }
+.analog .a-sec { stroke: var(--md-sys-color-tertiary); stroke-width: 2.5; }
 .analog .a-hub { fill: var(--c-primary); pointer-events: none; }
 :root[data-night] .analog .a-min { stroke: var(--c-on-surface-variant); }
 
@@ -592,7 +605,6 @@ body.ps-active #analog-slot { transform: scale(0.85); }
   justify-content: center;
   gap: 8px;
   max-width: min(640px, 92cqw);
-  margin-top: 20px;
 }
 
 @media (max-width: 599.98px) {
@@ -603,7 +615,7 @@ body.ps-active #analog-slot { transform: scale(0.85); }
     overflow-x: auto;
     scrollbar-width: none;
     padding-inline: 16px;
-    margin-inline: -24px;
+    margin-inline: -16px;
     mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
   }
   #presets .preset-chip { flex: none; }
@@ -612,16 +624,17 @@ body.ps-active #analog-slot { transform: scale(0.85); }
 body.pip #presets,
 body.fs:not(.cv) #presets { display: none; }
 
-#wave-slot {
-  width: min(560px, 70cqw);
-  margin-top: 20px;
+#wave-slot { width: min(560px, 70cqw); }
+.wave-bar {
+  width: 100%;
+  --md-sys-color-primary: var(--c-accent);
+  --md-sys-color-secondary-container: var(--c-track);
 }
 
 #dur-row {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-top: 24px;
   transition: opacity var(--spring-default-effects), transform var(--spring-fast-spatial);
 }
 
@@ -639,13 +652,13 @@ body.fs:not(.cv) #presets { display: none; }
 #controls {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-top: 32px;
+  gap: 12px;
 }
 
-.play-btn.mtrl-icon-button {
-  transition: border-radius var(--spring-fast-spatial), width var(--spring-fast-spatial), background-color var(--spring-default-effects);
-}
+/* A little more room between the duration and the controls. A margin on #dur-row
+   (not on #controls), so it goes away with the row and the gap under the time stays
+   --face-gap in every mode. */
+#dur-row { margin-bottom: 8px; }
 
 /* Progress fill: a face-sized layer moved up with a transform. One linear animation
    runs it to the end while the timer runs, so it moves smoothly by sub-pixels on the
@@ -681,23 +694,33 @@ body.fs #time.long { --t: min(18cqw, 34cqh); }
 body.fs #face[data-app-mode="clock"] #time { --t: min(28cqw, 46cqh); }
 body.fs #subline:not(.hint) { font-size: clamp(16px, min(2.6cqw, 4cqh), 48px); }
 
-/* Power save (OLED blackout): only a dim clock face stays. */
+/* Power save (OLED blackout): the whole screen goes black (page, face, bars, the
+   browser's own UI through theme-color) and only a dim time stays. */
+html:has(body.ps-active),
 body.ps-active,
-body.ps-active #face { background: #000 !important; }
+body.ps-active #app,
+body.ps-active #stage,
+body.ps-active #rail,
+body.ps-active #face { background: #000 !important; transition: none; }
 body.ps-active .chrome,
 body.ps-active .soft,
 body.ps-active .sw-indicator,
 body.ps-active #progress-fill,
 body.ps-active #wave-slot,
-body.ps-active #subline {
+body.ps-active #subline,
+body.ps-active #pip-placeholder,
+body.ps-active .fly-layer {
+  visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none;
 }
 body.ps-active #time,
+body.ps-active .t-wrap,
 body.ps-active #mini-clock { color: #5c5c5c; }
-body.ps-active #time .t-wrap { transform: scale(0.85); }
-body.ps-active #time .t-secs,
-body.ps-active #time .t-period { color: inherit; }
+body.ps-active #mini-clock { visibility: visible; }
+body.ps-active #time .t-move { transform: scale(0.85); }
+body.ps-active .t-layer .t-secs,
+body.ps-active .t-layer .t-period { color: inherit; }
 body.ps-active { cursor: none; }
 
 /* ------------------------------------------------------------------- alarm */
@@ -713,8 +736,14 @@ body.ps-active { cursor: none; }
   gap: 28px;
   padding: 24px;
   text-align: center;
-  background: color-mix(in srgb, var(--mtrl-sys-color-surface-container-high) 94%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 94%, transparent);
   animation: alarm-in var(--spring-default-spatial) both;
+}
+
+.alarm-shape {
+  /* M3 loading indicator, scaled up: the 38/48 active-to-container ratio is kept. */
+  --m3e-loading-indicator-container-size: 120px;
+  --m3e-loading-indicator-active-indicator-size: 95px;
 }
 
 @keyframes alarm-in {
@@ -753,14 +782,13 @@ html.pip, body.pip { height: 100%; }
 body.pip { display: flex; }
 body.pip #face { border-radius: 0; }
 body.pip #face-inner { padding: 12px; }
-body.pip #face-top { padding-bottom: 8px; }
-body.pip #mini-clock { margin-bottom: 6px; font-size: 14px; }
-body.pip #mode-chip-slot { margin-bottom: 8px; }
+body.pip { --face-gap: 12px; }
+body.pip #face-top { gap: 6px; }
+body.pip #face-bottom { gap: 10px; }
+body.pip #mini-clock { font-size: 14px; }
 body.pip #dur-row { display: none; }
-body.pip #sessions { margin-bottom: 0; }
-body.pip #controls { margin-top: 12px; gap: 8px; }
-body.pip #subline { margin-top: 6px; }
-body.pip #wave-slot { margin-top: 10px; width: 80cqw; }
+body.pip #controls { gap: 8px; }
+body.pip #wave-slot { width: 80cqw; }
 body.pip #time { --t: min(24cqw, 32cqh); }
 body.pip #time.long { --t: min(17cqw, 28cqh); }
 body.pip #face[data-app-mode="clock"] #time { --t: min(26cqw, 44cqh); }
@@ -771,18 +799,100 @@ body.pip .link-btn { display: none; }
   #mode-chip-slot, #sessions, #today { display: none; }
 }
 
-/* ---------------------------------------------------------------- settings */
+/* Snackbars sit above the navigation bar (M3), not over it. */
+m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
 
-.app-sheet .mtrl-bottom-sheet__content,
-.app-side-sheet .mtrl-side-sheet__content { user-select: none; }
-/* A pull at the top of a sheet closes it (sheet-swipe.js); it never scrolls the page. */
-.app-sheet .mtrl-bottom-sheet__content { overscroll-behavior: contain; }
+/* ---------------------------------------------------------------- dialogs */
+
+.app-dialog {
+  --m3e-dialog-container-color: var(--md-sys-color-surface-container-high);
+  --m3e-dialog-min-width: min(312px, calc(100vw - 48px));
+  --m3e-dialog-max-width: min(560px, calc(100vw - 48px));
+}
+.dialog-text { margin: 0; color: var(--c-on-surface-variant); font-size: 14px; line-height: 20px; letter-spacing: 0.016em; }
+.dialog-field { width: 100%; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ---------------------------------------------------------------- sheets */
+
+.app-sheet {
+  --m3e-bottom-sheet-container-color: var(--md-sys-color-surface-container-low);
+  --m3e-bottom-sheet-max-width: 640px;
+}
+.sheet-title { margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; color: var(--c-on-surface); }
+
+/* Digit size on a phone: while its slider is dragged, the sheet fades away (all but
+   the slider) so the digits behind it show at their new size. */
+@property --peek-scrim { syntax: '<number>'; inherits: true; initial-value: 1; }
+.settings-sheet { transition: --peek-scrim var(--spring-fast-effects); }
+.settings-sheet.peek {
+  --m3e-bottom-sheet-container-color: transparent;
+  --m3e-bottom-sheet-scrim-opacity: 0%;
+  --m3e-bottom-sheet-modal-elevation: 0;
+  --m3e-bottom-sheet-handle-color: transparent;
+}
+.settings-sheet .settings > *,
+.settings-sheet .settings__section > *,
+.settings-sheet .sheet-title { transition: opacity var(--spring-fast-effects); }
+.settings-sheet.peek .sheet-title,
+.settings-sheet.peek .settings > :not(:has(.peek-keep)),
+.settings-sheet.peek .settings__section > :not(.peek-keep) { opacity: 0; }
+/* The slider that stays becomes a small card, so its label reads over the face. */
+.settings-sheet .peek-keep {
+  border-radius: var(--shape-xl);
+  transition: background-color var(--spring-fast-effects), box-shadow var(--spring-fast-effects), padding var(--spring-fast-spatial), margin var(--spring-fast-spatial);
+}
+.settings-sheet.peek .peek-keep {
+  background: var(--md-sys-color-surface-container-high);
+  box-shadow: 0 2px 6px 2px rgb(0 0 0 / 0.15), 0 1px 2px rgb(0 0 0 / 0.3);
+  padding-inline: 12px;
+  margin-inline: -12px;
+}
+
+/* The side sheet (≥600px): a modal <dialog> on the leading edge. */
+.side-sheet {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(400px, calc(100vw - 56px));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--shape-xl) var(--shape-xl) 0;
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--c-on-surface);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: var(--app-font);
+}
+.side-sheet[open] { display: flex; animation: side-in var(--spring-default-spatial) both; }
+.side-sheet::backdrop { background: rgb(0 0 0 / 0.32); animation: fade-in var(--spring-default-effects) both; }
+.side-sheet.closing { animation: side-out 200ms cubic-bezier(0.3, 0, 0.8, 0.15) both; }
+.side-sheet.closing::backdrop { animation: fade-out 200ms linear both; }
+@keyframes side-in { from { transform: translateX(-100%); } }
+@keyframes side-out { to { transform: translateX(-100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+.side-sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 12px 8px 24px;
+}
+.side-sheet__header h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; }
+.side-sheet__body { flex: 1; overflow-y: auto; padding: 0 24px 24px; overscroll-behavior: contain; }
+
+/* ---------------------------------------------------------------- settings */
 
 .settings {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-bottom: 24px;
+  user-select: none;
 }
 
 .settings__section {
@@ -807,13 +917,18 @@ body.pip .link-btn { display: none; }
   justify-content: space-between;
   gap: 16px;
   min-height: 56px;
+  padding-block: 8px;
 }
+.settings__switch { cursor: pointer; }
 
 .settings__row > .settings__label { flex: 1 1 auto; min-width: 0; }
 .settings__row > :last-child:not(.settings__label) { flex: none; }
 
 .settings__label {
+  display: flex;
+  flex-direction: column;
   font-size: 16px;
+  line-height: 24px;
   font-weight: 400;
   letter-spacing: 0.031em;
   color: var(--c-on-surface);
@@ -822,6 +937,7 @@ body.pip .link-btn { display: none; }
 .settings__note {
   margin-top: 2px;
   font-size: 14px;
+  line-height: 20px;
   font-weight: 400;
   letter-spacing: 0.016em;
   color: var(--c-on-surface-variant);
@@ -830,26 +946,28 @@ body.pip .link-btn { display: none; }
 .settings__block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 8px 0;
+  gap: 12px;
+  padding: 10px 0;
 }
 
-.settings__block .mtrl-button-group {
-  width: 100%;
-  min-width: 0;
-  /* Four choices must fit a 380px side sheet or a phone. */
-  --mtrl-button-group-item-padding: 8px;
+/* Connected button groups: M3 small buttons keep their 16px side padding, so the
+   labels have room; a group that can't fit wraps to a second row. */
+.choice-group {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
+.choice-group > m3e-button { flex: 1 1 auto; --m3e-button-small-leading-space: 16px; --m3e-button-small-trailing-space: 16px; }
 
-.settings__block .mtrl-button-group > .mtrl-button { min-width: 0; }
-
-.settings__switch.mtrl-switch { min-height: 56px; padding-block: 4px; }
+/* Sliders: the value label is kept inside the sheet at either end of the track. */
+/* The value label (48px wide, centred on the thumb) needs 24px beside the track
+   ends to stay inside the sheet. */
+.settings-slider { width: calc(100% - 32px); margin-inline: 16px; }
 
 .settings__version {
   margin-top: 8px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--mtrl-sys-color-outline);
+  color: var(--md-sys-color-outline);
 }
 
 .font-sample--round { font-family: "Allo Round", var(--app-font) !important; }
@@ -871,6 +989,7 @@ body.pip .link-btn { display: none; }
   border-radius: 22px;
   background: var(--swatch);
   color: #fff;
+  font-size: 22px;
   cursor: pointer;
   transition: border-radius var(--spring-fast-spatial), transform var(--spring-fast-spatial);
 }
@@ -879,7 +998,7 @@ body.pip .link-btn { display: none; }
 .swatch.selected { border-radius: 14px; }
 .swatch.selected .app-icon { opacity: 1; transform: none; }
 .swatch:active { transform: scale(0.92); }
-.swatch:focus-visible { outline: 3px solid var(--mtrl-sys-color-secondary); outline-offset: 2px; }
+.swatch:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: 2px; }
 
 /* ------------------------------------------------------------------ keypad */
 
@@ -891,29 +1010,30 @@ body.pip .link-btn { display: none; }
   width: 100%;
   max-width: 360px;
   margin: 0 auto;
+  padding-bottom: 8px;
 }
 
 .keypad__display {
   display: flex;
   align-items: baseline;
   justify-content: center;
-  /* The sheet sets a 20px line height; at 48px it would clip the digits' tops. */
   line-height: 1.2;
   padding-block: 4px;
   font-size: 48px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-  color: var(--mtrl-sys-color-outline);
+  color: var(--md-sys-color-outline);
 }
 
+.keypad__display .kd { display: inline-block; }
 /* Typed digits in the accent, as the digits on the face. */
-.keypad__display span.on { color: var(--mtrl-sys-color-primary); }
+.keypad__display .kd.on { color: var(--md-sys-color-primary); }
 
 .keypad__display small {
   margin-inline: 2px 10px;
   font-size: 0.4em;
   font-weight: 500;
-  color: var(--mtrl-sys-color-on-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .keypad__display small:last-child { margin-inline-end: 0; }
@@ -924,25 +1044,33 @@ body.pip .link-btn { display: none; }
   gap: 8px;
 }
 
-.keypad__key.mtrl-button,
-.keypad__key.mtrl-icon-button {
+.keypad__key {
   width: 100%;
-  font-size: 22px;
   font-variant-numeric: tabular-nums;
+  --m3e-button-medium-label-text-font-size: 22px;
+  /* Neutral keys, so the accent stays on the digits and on Start. */
+  --md-sys-color-secondary-container: var(--md-sys-color-surface-container-highest);
+  --md-sys-color-on-secondary-container: var(--md-sys-color-on-surface);
 }
-
-/* Neutral keys, so the accent stays on the digits and on Start. */
-.keypad__key.mtrl-button {
-  background-color: var(--mtrl-sys-color-surface-container-highest);
-  color: var(--mtrl-sys-color-on-surface);
-}
-.keypad__key.mtrl-icon-button { color: var(--mtrl-sys-color-on-surface-variant); }
-.keypad__actions .mtrl-button--text { color: var(--mtrl-sys-color-on-surface-variant); }
+.keypad__back { color: var(--md-sys-color-on-surface-variant); }
 
 .keypad__actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* The digits flying from the keypad to the face (main.js, flyDigits). */
+#time.flying .t-layer .d:not(.sep) { opacity: 0; }
+.fly-layer { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; }
+.fly-digit {
+  position: absolute;
+  line-height: 1;
+  text-align: center;
+  font-family: var(--app-font);
+  font-variant-numeric: tabular-nums;
+  transform-origin: 0 0;
+  white-space: nowrap;
 }
 
 /* ---------------------------------------------------------------- shortcuts */
@@ -962,8 +1090,8 @@ body.pip .link-btn { display: none; }
   min-width: 28px;
   padding: 3px 8px;
   border-radius: 8px;
-  background: var(--mtrl-sys-color-secondary-container);
-  color: var(--mtrl-sys-color-on-secondary-container);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
   font: 500 13px/1.4 var(--app-font);
   text-align: center;
 }
@@ -972,47 +1100,38 @@ body.pip .link-btn { display: none; }
   .settings__keys { display: none; }
 }
 
+/* View transitions (settings that change the face): a cross-fade on the M3
+   default effects spring, and the digits morph to their new size and place. */
+::view-transition-group(root) { animation-duration: 350ms; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+
 /* ------------------------------------------------------------- short screens */
 
 /* Medium heights (most laptops): tighter spacing so the groups above and below the
    time fit their halves and the time stays centred. */
 @media (max-height: 820px) {
-  #face-top { padding-bottom: 12px; }
-  #mode-chip-slot { margin-bottom: 12px; }
-  #presets { margin-top: 14px; }
-  #wave-slot { margin-top: 14px; }
-  #dur-row { margin-top: 14px; }
-  #controls { margin-top: 20px; }
+  :root { --face-gap: 20px; }
+  #face-bottom { gap: 14px; }
   #time { --t: min(23cqw, 27cqh); }
   #time.long { --t: min(16cqw, 23cqh); }
 }
 
 @media (max-height: 560px) {
-  #mini-clock { margin-bottom: 6px; }
-  #mode-chip-slot { margin-bottom: 6px; }
-  #face-top { padding-bottom: 8px; }
-  #sessions { margin-bottom: 8px; }
-  #today { min-height: 0; }
-  #subline { margin-top: 4px; min-height: 0; }
-  #presets { margin-top: 8px; }
-  #dur-row { margin-top: 8px; }
-  #controls { margin-top: 12px; }
-  #face-inner { padding-block: 12px; }
+  :root { --face-gap: 12px; }
+  #face-top { gap: 6px; }
+  #face-bottom { gap: 8px; }
+  #dur-row { margin-bottom: 0; }
+  #face-inner { padding-block: calc(12px + var(--top-room)) calc(12px + var(--bottom-room)); }
   #time { --t: min(20cqw, 26cqh); }
   .keypad { gap: 8px; }
   .keypad__display { font-size: 32px; padding-block: 0; }
-}
-
-@media (max-height: 560px) and (max-width: 599.98px) {
-  :root { --bar-room: 72px; }
 }
 
 @media (max-height: 440px) {
   #rail { padding-block: 8px; gap: 8px; }
   #today, #mode-chip-slot { display: none; }
   #time { --t: min(18cqw, 24cqh); }
-  #dur-row { margin-top: 4px; }
-  #controls { margin-top: 8px; }
 }
 
 @media (max-width: 599.98px) {

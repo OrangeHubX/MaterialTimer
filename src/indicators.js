@@ -1,32 +1,33 @@
-// Stopwatch indicators besides the pendulum (pendulum.js, which stays as it is):
-// - wave: a wavy bar through each minute; its wave drifts only while running;
+// Stopwatch indicators besides the pendulum (pendulum.js, which stays as it is). Each
+// is a loop that shows time passing; none of them is a progress bar, because a
+// stopwatch has nothing to reach.
+// - wave: a wave that travels sideways, one wavelength a second;
 // - dots: sixty dots, two rows of six groups of five, one more lit each second;
-// - breath: a circle that grows and shrinks in a 4-4-4-4 box-breathing rhythm.
-// Each is drawn from the stopwatch's elapsed time, never counted per frame, so it
-// is exact after a pause or a hidden tab. Frames come from the window that holds the
-// face (the PiP window while it is open).
+// - ripple: a grainy ring spreading from a dot once a second (ripple.js).
+// Each is drawn from the stopwatch's elapsed time, never counted per frame, so it is
+// exact after a pause or a hidden tab. Frames come from the window that holds the face
+// (the PiP window while it is open).
+import { createRipple } from './ripple.js';
 
-export const INDICATORS = ['pendulum', 'wave', 'dots', 'breath'];
+export const INDICATORS = ['pendulum', 'wave', 'dots', 'ripple'];
 
-const BREATH = [
-  { label: 'Breathe in', from: 0.5, to: 1 },
-  { label: 'Hold', from: 1, to: 1 },
-  { label: 'Breathe out', from: 1, to: 0.5 },
-  { label: 'Hold', from: 0.5, to: 0.5 },
-];
-const BREATH_STEP = 4000;
+const WAVELENGTH = 36; // CSS px, travelled once a second
+const AMPLITUDE = 4;
+const STROKE = 4;
 
 /**
  * @param {HTMLElement} el  the indicator container
  * @param {object} o
- * @param {(config: object) => any} o.createProgress  material's factory
- * @param {() => string} o.kind        'wave' | 'dots' | 'breath' (or 'pendulum': nothing here)
+ * @param {() => string} o.kind        'wave' | 'dots' | 'ripple' (or 'pendulum': nothing here)
  * @param {() => boolean} o.visible    whether the container shows
  * @param {() => boolean} o.running    whether the stopwatch runs
  * @param {() => number} o.elapsedMs   the stopwatch's elapsed time
+ * @param {() => boolean} [o.paused]   power save: stop drawing frames
  */
-export function createIndicators(el, { createProgress, kind, visible, running, elapsedMs }) {
-  const wave = createProgress({ variant: 'linear', shape: 'wavy', value: 0, ariaLabel: 'Progress through the minute', class: 'ind-wave' });
+export function createIndicators(el, { kind, visible, running, elapsedMs, paused = () => false }) {
+  const wave = document.createElement('canvas');
+  wave.className = 'ind-wave';
+  wave.setAttribute('aria-hidden', 'true');
 
   const dots = document.createElement('div');
   dots.className = 'ind-dots';
@@ -39,31 +40,51 @@ export function createIndicators(el, { createProgress, kind, visible, running, e
   }
   const dotEls = [...dots.querySelectorAll('span')];
 
-  const breath = document.createElement('div');
-  breath.className = 'ind-breath';
-  breath.innerHTML = '<div class="ind-breath__orb"><div class="ind-breath__core"></div></div><div class="ind-breath__label" aria-live="off"></div>';
-  const orb = breath.querySelector('.ind-breath__core');
-  const breathLabel = breath.querySelector('.ind-breath__label');
+  const rippleCanvas = document.createElement('canvas');
+  rippleCanvas.className = 'ind-ripple';
+  rippleCanvas.setAttribute('aria-hidden', 'true');
+  const ripple = createRipple(rippleCanvas);
 
-  el.append(wave.element, dots, breath);
+  el.append(wave, dots, rippleCanvas);
 
   let lastSecond = -1;
-  let lastLabel = '';
-  let lastTheme = '';
+  let wavePhase = 0;
+
+  function drawWave(ms) {
+    const win = wave.ownerDocument.defaultView || window;
+    const dpr = Math.min(2, win.devicePixelRatio || 1);
+    const w = wave.clientWidth;
+    const hgt = wave.clientHeight;
+    if (!w) return;
+    if (wave.width !== Math.round(w * dpr)) wave.width = Math.round(w * dpr);
+    if (wave.height !== Math.round(hgt * dpr)) wave.height = Math.round(hgt * dpr);
+    const ctx = wave.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, hgt);
+    ctx.strokeStyle = win.getComputedStyle(wave).color;
+    ctx.lineWidth = STROKE;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // The wave moves left to right: phase is the elapsed time in wavelengths.
+    wavePhase = (ms / 1000) % 1;
+    const shift = wavePhase * WAVELENGTH;
+    const mid = hgt / 2;
+    ctx.beginPath();
+    const pad = STROKE;
+    for (let x = pad; x <= w - pad; x += 1) {
+      const y = mid + AMPLITUDE * Math.sin(((x - shift) / WAVELENGTH) * Math.PI * 2);
+      if (x === pad) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
 
   function draw() {
     const k = kind();
     el.dataset.kind = k;
     const ms = Math.max(0, elapsedMs());
-    const run = running();
-
-    if (k === 'wave') {
-      // The wave drifts only while running: its speed comes from a CSS token that
-      // the bar re-reads when its data-theme changes.
-      const theme = run ? 'sw-run' : 'sw-still';
-      if (theme !== lastTheme) wave.element.dataset.theme = lastTheme = theme;
-      wave.setValue(((ms % 60000) / 60000) * 100, false);
-    } else if (k === 'dots') {
+    if (k === 'wave') drawWave(ms);
+    else if (k === 'dots') {
       const second = ms === 0 ? -1 : Math.floor(ms / 1000) % 60;
       if (second !== lastSecond) {
         lastSecond = second;
@@ -71,29 +92,28 @@ export function createIndicators(el, { createProgress, kind, visible, running, e
           d.className = i < second ? 'done' : i === second ? 'now' : '';
         });
       }
-    } else if (k === 'breath') {
-      const t = ms % (BREATH_STEP * 4);
-      const step = BREATH[Math.floor(t / BREATH_STEP)];
-      const f = (t % BREATH_STEP) / BREATH_STEP;
-      const eased = (1 - Math.cos(f * Math.PI)) / 2;
-      const scale = ms === 0 ? 0.5 : step.from + (step.to - step.from) * eased;
-      orb.style.transform = `scale(${scale.toFixed(4)})`;
-      const label = ms === 0 ? 'Box breathing' : step.label;
-      if (label !== lastLabel) breathLabel.textContent = lastLabel = label;
-    }
+    } else if (k === 'ripple') ripple.draw(ms);
   }
 
   // { win, id } of the pending frame, as in the pendulum.
   let frame = null;
+  const shouldRun = () => visible() && running() && kind() !== 'pendulum' && !paused();
   function loop() {
     frame = null;
-    if (!(visible() && running() && kind() !== 'pendulum')) return draw();
     draw();
+    if (!shouldRun()) return;
+    // Dots change once a second: no need for every frame.
     const win = el.ownerDocument.defaultView || window;
-    frame = { win, id: win.requestAnimationFrame(loop) };
+    if (kind() === 'dots') {
+      const wait = 1000 - (Math.max(0, elapsedMs()) % 1000) + 4;
+      frame = { win, id: win.setTimeout(loop, wait), timer: true };
+    } else frame = { win, id: win.requestAnimationFrame(loop) };
   }
   function stop() {
-    if (frame) frame.win.cancelAnimationFrame(frame.id);
+    if (frame) {
+      if (frame.timer) frame.win.clearTimeout(frame.id);
+      else frame.win.cancelAnimationFrame(frame.id);
+    }
     frame = null;
   }
 
@@ -101,7 +121,7 @@ export function createIndicators(el, { createProgress, kind, visible, running, e
     /** Starts or stops the frames to match the state, and draws once. Call after any state change. */
     sync() {
       if (!visible() || kind() === 'pendulum') return stop();
-      if (running()) {
+      if (shouldRun()) {
         if (!frame) loop();
       } else {
         stop();
@@ -114,6 +134,6 @@ export function createIndicators(el, { createProgress, kind, visible, running, e
       this.sync();
     },
     /** For checks. */
-    debug: () => ({ kind: el.dataset.kind, framing: !!frame, wave: wave.getValue?.(), dots: dotEls.filter((d) => d.className).length, breath: breathLabel.textContent }),
+    debug: () => ({ kind: el.dataset.kind, framing: !!frame, wavePhase, dots: dotEls.filter((d) => d.className).length, webgl: ripple.usesWebGL() }),
   };
 }

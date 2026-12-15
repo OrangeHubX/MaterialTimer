@@ -19,7 +19,7 @@ function ensure() {
   return true;
 }
 
-const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--mtrl-sys-color-${name}`).trim();
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--md-sys-color-${name}`).trim();
 
 /** Back to the app icon. */
 export function clearFavicon() {

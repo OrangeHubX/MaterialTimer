@@ -5,7 +5,7 @@
 import { settings, onChange } from './settings.js';
 import { installSprite } from './icons.js';
 
-/** { names: { [seed]: 'Clay' }, schemes: { [seed]: { light: {'--mtrl-sys-color-…': '#hex'}, dark } }, night } */
+/** { names: { [seed]: 'Clay' }, schemes: { [seed]: { light: {'--md-sys-color-…': '#hex', '--app-break-…': '#hex'}, dark } }, night } */
 const BUILT = __SCHEMES__;
 export const PRESET_SEEDS = Object.keys(BUILT.schemes);
 export const presetName = (seed) => BUILT.names[seed] || seed;
@@ -49,8 +49,24 @@ function applyTo(doc) {
   root.toggleAttribute('data-night', night);
   root.style.colorScheme = dark ? 'dark' : 'light';
   installSprite(doc, settings.fontStyle);
+  syncChrome(doc);
+}
+
+// The browser's own UI colour (Android's status and toolbar): the page surface, the
+// break surface on a break, black in power save.
+let chrome = 'surface';
+function syncChrome(doc = document) {
   const meta = doc.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = vars['--mtrl-sys-color-surface'];
+  if (!meta) return;
+  const { vars } = currentScheme();
+  meta.content = chrome === 'black' ? '#000000' : chrome === 'break' ? vars['--app-break-surface'] : vars['--md-sys-color-surface'];
+}
+
+/** 'surface' | 'break' | 'black' */
+export function setChromeColor(kind) {
+  if (kind === chrome) return;
+  chrome = kind;
+  syncChrome();
 }
 
 export function applyTheme() {

@@ -32,6 +32,7 @@ import rounded_brightness_auto from '@material-symbols/svg-400/rounded/brightnes
 import rounded_link from '@material-symbols/svg-400/rounded/link.svg';
 import rounded_coffee from '@material-symbols/svg-400/rounded/coffee.svg';
 import rounded_keyboard from '@material-symbols/svg-400/rounded/keyboard.svg';
+import rounded_close from '@material-symbols/svg-400/rounded/close.svg';
 import sharp_schedule from '@material-symbols/svg-400/sharp/schedule.svg';
 import sharp_schedule_fill from '@material-symbols/svg-400/sharp/schedule-fill.svg';
 import sharp_timer from '@material-symbols/svg-400/sharp/timer.svg';
@@ -63,6 +64,7 @@ import sharp_brightness_auto from '@material-symbols/svg-400/sharp/brightness_au
 import sharp_link from '@material-symbols/svg-400/sharp/link.svg';
 import sharp_coffee from '@material-symbols/svg-400/sharp/coffee.svg';
 import sharp_keyboard from '@material-symbols/svg-400/sharp/keyboard.svg';
+import sharp_close from '@material-symbols/svg-400/sharp/close.svg';
 
 const rounded = {
   'schedule': rounded_schedule,
@@ -96,6 +98,7 @@ const rounded = {
   'link': rounded_link,
   'coffee': rounded_coffee,
   'keyboard': rounded_keyboard,
+  'close': rounded_close,
 };
 const sharp = {
   'schedule': sharp_schedule,
@@ -129,6 +132,7 @@ const sharp = {
   'link': sharp_link,
   'coffee': sharp_coffee,
   'keyboard': sharp_keyboard,
+  'close': sharp_close,
 };
 
 const SETS = { round: rounded, sharp };
