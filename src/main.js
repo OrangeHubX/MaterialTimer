@@ -1580,29 +1580,43 @@ function flyDigits(sources) {
   const targetSize = parseFloat(tStyle.fontSize);
   const used = new Set();
   const anims = [];
+  const flights = [];
+  const timing = { ...SPRING.slowSpatial, fill: 'forwards' };
   for (let k = 1; k <= Math.min(targets.length, sources.length); k++) {
     const t = targets[targets.length - k];
     const s = sources[sources.length - k];
     used.add(s);
     const sStyle = getComputedStyle(s.el);
     const srcSize = parseFloat(sStyle.fontSize);
-    const tr = t.el.getBoundingClientRect();
     const clone = h('span', { class: 'fly-digit' }, t.ch);
-    clone.style.cssText = `left:${s.rect.left}px;top:${s.rect.top + (s.rect.height - srcSize) / 2}px;font-size:${srcSize}px;font-weight:${sStyle.fontWeight};color:${sStyle.color};width:${s.rect.width}px`;
+    const left = s.rect.left;
+    const top = s.rect.top + (s.rect.height - srcSize) / 2;
+    clone.style.cssText = `left:${left}px;top:${top}px;font-size:${srcSize}px;font-weight:${sStyle.fontWeight};color:${sStyle.color};width:${s.rect.width}px`;
     layer.append(clone);
-    const k2 = targetSize / srcSize;
-    const dx = tr.left + (tr.width - s.rect.width * k2) / 2 - s.rect.left;
-    const dy = tr.top - (s.rect.top + (s.rect.height - srcSize) / 2);
-    anims.push(
-      clone.animate(
-        [
-          { transform: 'translate(0, 0) scale(1)', color: sStyle.color, fontWeight: sStyle.fontWeight },
-          { transform: `translate(${dx}px, ${dy}px) scale(${k2})`, color: digitColor, fontWeight: tStyle.fontWeight },
-        ],
-        { ...SPRING.slowSpatial, fill: 'forwards' },
-      ),
-    );
+    // Colour and weight on the spring; the position is driven per frame (below).
+    const a = clone.animate([{ color: sStyle.color, fontWeight: sStyle.fontWeight }, { color: digitColor, fontWeight: tStyle.fontWeight }], timing);
+    anims.push(a);
+    // The target is the glyph box (.g), not the cell: the cell reaches --roll-fade
+    // beyond the glyph for the roll's mask, and aiming at it landed the digits high.
+    flights.push({ clone, a, glyph: t.el.querySelector('.g') || t.el, left, top, w: s.rect.width, size: srcSize });
   }
+  // Each frame, aim at where the face digit is now. The face's weight springs from
+  // light to bold as the timer starts, which widens the digits, so a target measured
+  // once moved after the clones landed, and they jumped.
+  const fly = () => {
+    let live = false;
+    for (const f of flights) {
+      const p = f.a.effect.getComputedTiming().progress ?? 1;
+      if (f.a.playState !== 'finished') live = true;
+      const tr = f.glyph.getBoundingClientRect();
+      const k = tr.height / f.size;
+      const dx = tr.left + (tr.width - f.w * k) / 2 - f.left;
+      const dy = tr.top - f.top;
+      f.clone.style.transform = `translate(${(dx * p).toFixed(2)}px, ${(dy * p).toFixed(2)}px) scale(${(1 + (k - 1) * p).toFixed(4)})`;
+    }
+    if (live) requestAnimationFrame(fly);
+  };
+  requestAnimationFrame(fly);
   // Untyped leading zeros fade away.
   for (const s of sources) {
     if (used.has(s)) continue;
