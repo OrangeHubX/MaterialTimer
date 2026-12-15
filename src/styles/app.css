@@ -787,30 +787,71 @@ body.pip #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 0px; paddi
 .lap__tag--slow { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 body.pip #laps { display: none; }
 
-/* Several timers (main.js renderCards): a row of cards under the controls, in the
-   group's flow; it scrolls sideways when it doesn't fit. A card is 56px tall: the 44px
-   ring and 6px around it, so its corners are 22 + 6 = 28px (concentric). */
-#timer-cards {
+/* Several timers (main.js renderCards): a strip of cards hanging under the controls,
+   out of the layout, so it never moves them. It scrolls sideways like an M3
+   carousel: fixed-width cards, so the next one peeks; a fade on each side that has
+   more (.more-start / .more-end), and with a mouse a chevron there too. A card is
+   56px tall: the 44px ring and 6px around it, so its corners are 22 + 6 = 28px. */
+@property --fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
+#timer-strip {
   position: absolute;
-  top: calc(100% + 16px);
+  top: calc(100% + 16px - var(--cards-room, 0px));
   left: 50%;
   translate: -50% 0;
+  width: min(600px, 100cqw - 48px);
+}
+#timer-strip[hidden] { display: none; }
+body.pip #timer-strip { display: none; }
+#timer-cards {
   display: flex;
+  justify-content: safe center;
   gap: 8px;
-  max-width: min(100%, 92cqw);
   padding: 4px;
-  margin: -4px;
   overflow-x: auto;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
   touch-action: pan-x;
+  --fade-start: 0px;
+  --fade-end: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+  transition: --fade-start var(--spring-fast-effects), --fade-end var(--spring-fast-effects);
 }
-#timer-cards[hidden] { display: none; }
-body.pip #timer-cards { display: none; }
+#timer-strip.more-start #timer-cards { --fade-start: 40px; }
+#timer-strip.more-end #timer-cards { --fade-end: 40px; }
+.strip-nav {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--spring-fast-effects);
+}
+.strip-prev { left: -4px; }
+.strip-next { right: -4px; }
+@media (hover: hover) and (pointer: fine) {
+  #timer-strip.more-start .strip-prev,
+  #timer-strip.more-end .strip-next { opacity: 1; pointer-events: auto; }
+}
+/* Wider screens centre the controls in the bottom half, which can leave no room
+   below them: while the strip shows, the group reserves it (the strip, 16px and its
+   4px padding). Phones centre the block and have the room. */
+@media (min-width: 600px) {
+  #face.cards-on #face-bottom { --cards-room: 76px; padding-bottom: var(--cards-room); }
+}
+/* Phones: the strip runs edge to edge and starts at the leading edge, so adding a
+   card never re-centres the others; two cards fit and the third peeks. */
+@media (max-width: 599.98px) {
+  #timer-strip { width: 100cqw; }
+  #timer-cards { justify-content: flex-start; padding-inline: 16px; scroll-padding-inline: 16px; }
+}
 /* No cards in PiP, so no adding there; hidden but keeping its room, so play stays centred. */
 body.pip .add-timer { visibility: hidden; }
 .tcard {
   flex: none;
+  box-sizing: border-box;
+  width: 152px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -832,16 +873,16 @@ body.pip .add-timer { visibility: hidden; }
 .tcard.active .tcard__play { --md-sys-color-on-surface-variant: var(--md-sys-color-on-secondary-container); }
 .tcard__main {
   all: unset;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  min-width: 64px;
+  min-width: 0;
   padding: 2px 6px;
   border-radius: 8px;
   cursor: pointer;
 }
 .tcard__main:focus-visible { outline: 2px solid var(--md-sys-color-secondary); outline-offset: 2px; }
 .tcard__name {
-  max-width: 9em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -851,8 +892,24 @@ body.pip .add-timer { visibility: hidden; }
 }
 .tcard.active .tcard__name { color: inherit; }
 .tcard__time { font: 500 16px/24px var(--app-font); font-variant-numeric: tabular-nums; }
-.tcard__close { flex: none; }
-.tcard.active .tcard__close { --md-sys-color-on-surface-variant: var(--md-sys-color-on-secondary-container); }
+.tcard__close {
+  all: unset;
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  color: var(--c-on-surface-variant);
+  cursor: pointer;
+}
+.tcard__close::before { content: ''; position: absolute; inset: -12px; }
+.tcard__close .app-icon { width: 18px; height: 18px; }
+.tcard__close:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.tcard__close:focus-visible { outline: 2px solid var(--md-sys-color-secondary); outline-offset: 2px; }
+.tcard.active .tcard__close { color: var(--md-sys-color-on-secondary-container); }
 
 /* A little more room between the duration and the controls. A margin on #dur-row
    (not on #controls), so it goes away with the row and the gap under the time stays
