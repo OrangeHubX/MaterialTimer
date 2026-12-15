@@ -29,7 +29,8 @@ export const PAIRS = [
   ['on-surface-variant', 'surface', 4.5, 'date, hints, notes'],
   ['on-surface-variant', 'surface-container', 4.5, 'rail labels'],
   ['on-surface-variant', 'surface-container-low', 4.5, 'settings notes'],
-  ['primary', 'surface', 3, 'clock seconds (display size)'],
+  ['primary', 'surface', 3, 'digits (display size)'],
+  ['primary', 'surface-container', 3, 'digits on the page (display size)'],
   ['primary', 'surface-container-low', 4.5, 'settings section titles'],
   ['on-primary', 'primary', 4.5, 'filled buttons'],
   ['on-secondary-container', 'secondary-container', 4.5, 'tonal buttons'],
@@ -40,6 +41,10 @@ export const PAIRS = [
   ['tertiary', 'surface-container-high', 3, 'analog second hand on the dial'],
   ['on-tertiary', 'tertiary', 4.5, 'play button on breaks'],
   ['--app-on-break-container', '--app-break-container', 4.5, 'digits over the break fill'],
+  ['--app-break-accent', '--app-break-surface', 3, 'digits on a break (display size)'],
+  ['on-surface', '--app-break-surface', 4.5, 'labels on a break'],
+  ['on-surface-variant', '--app-break-surface', 4.5, 'date, today line on a break'],
+  ['on-surface-variant', '--app-break-container', 3, 'outlines and hints over the break fill'],
 ];
 
 /** Night light draws the digits in on-surface-variant, dimmer than on-surface. */
@@ -47,15 +52,20 @@ export const NIGHT_PAIRS = [
   ['on-surface-variant', 'surface', 4.5, 'night digits'],
   ['on-primary-container', 'primary-container', 4.5, 'night digits over the fill'],
   ['--app-on-break-container', '--app-break-container', 4.5, 'night digits over the break fill'],
+  ['on-surface-variant', '--app-break-surface', 4.5, 'night digits on a break'],
 ];
 
 const hex = (argb) => `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`;
 
 /**
- * The 2025 scheme, plus the break fill. A break fills most of the screen with the
- * tertiary container. Dark 2025 schemes put tertiary-container at a light tone, which
- * would flood a dark room with light, so dark schemes take tone 30 of the same
- * tertiary palette (the classic M3 dark container tone) with tone 90 on it.
+ * The 2025 scheme, plus the break roles, all from the scheme's own tertiary palette:
+ * - break surface: the face on a break, a tertiary-tinted surface (tone 95 light,
+ *   15 dark), so a break is obvious at a glance;
+ * - break accent: the digits on a break. Light uses tertiary. Dark 2025 tertiary is
+ *   nearly white, so dark takes tone 80, which keeps the hue visible;
+ * - break container: the fill. Dark 2025 schemes put tertiary-container at a light
+ *   tone, which would flood a dark room with light, so dark schemes take tone 30 (the
+ *   classic M3 dark container tone) with tone 90 on it.
  */
 function schemeVars(seed, mode) {
   const vars = {};
@@ -65,6 +75,8 @@ function schemeVars(seed, mode) {
   const dark = mode === 'dark';
   vars['--app-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(30)) : vars['--mtrl-sys-color-tertiary-container'];
   vars['--app-on-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(90)) : vars['--mtrl-sys-color-on-tertiary-container'];
+  vars['--app-break-surface'] = hex(scheme.tertiaryPalette.tone(dark ? 15 : 95));
+  vars['--app-break-accent'] = dark ? hex(scheme.tertiaryPalette.tone(80)) : vars['--mtrl-sys-color-tertiary'];
   return vars;
 }
 

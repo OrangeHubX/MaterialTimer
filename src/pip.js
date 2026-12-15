@@ -109,8 +109,9 @@ export function createPiP(o) {
     }
   }
 
+  // The face's own phase roles (app.css), so the video matches the page.
   function css(name) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return getComputedStyle(o.face).getPropertyValue(name).trim();
   }
 
   /** Draws the current state on the canvas the PiP video streams. */
@@ -121,27 +122,29 @@ export function createPiP(o) {
     const W = canvas.width;
     const H = canvas.height;
     const font = getComputedStyle(document.body).fontFamily;
-    ctx.fillStyle = css('--mtrl-sys-color-surface') || '#fff';
+    ctx.fillStyle = css('--c-face') || '#fff';
     ctx.fillRect(0, 0, W, H);
+    const fillTop = H * (1 - (s.countdown ? s.progress : 0));
     if (s.countdown && s.progress > 0) {
-      ctx.fillStyle = css('--mtrl-sys-color-primary-container') || '#ddd';
-      const h = H * s.progress;
+      ctx.fillStyle = css('--c-fill') || '#ddd';
       ctx.beginPath();
-      ctx.roundRect(0, H - h, W, h + 40, [40, 40, 0, 0]);
+      ctx.roundRect(0, fillTop, W, H - fillTop + 40, [40, 40, 0, 0]);
       ctx.fill();
     }
+    // Colour on colour: text over the fill takes the fill's on-colour.
+    const on = (y, own) => (y > fillTop ? css('--c-on-fill') : own) || '#000';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = css('--mtrl-sys-color-on-surface-variant') || '#444';
+    ctx.fillStyle = on(H * 0.2, css('--c-on-surface-variant'));
     ctx.font = `500 28px ${font}`;
-    ctx.fillText(s.label.toUpperCase(), W / 2, H * 0.2);
-    ctx.fillStyle = css('--mtrl-sys-color-on-surface') || '#000';
+    ctx.fillText(s.label, W / 2, H * 0.2);
+    ctx.fillStyle = on(H * 0.55, css('--c-digits'));
     const size = s.time.length > 5 ? 128 : 160;
-    ctx.font = `500 ${size}px ${font}`;
+    ctx.font = `${s.running ? 600 : 300} ${size}px ${font}`;
     ctx.fontVariantNumeric = 'tabular-nums';
     ctx.fillText(s.time, W / 2, H * 0.55);
     if (s.sub) {
-      ctx.fillStyle = css('--mtrl-sys-color-on-surface-variant') || '#444';
+      ctx.fillStyle = on(H * 0.85, css('--c-on-surface-variant'));
       ctx.font = `400 26px ${font}`;
       ctx.fillText(s.sub, W / 2, H * 0.85);
     }

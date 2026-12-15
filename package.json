@@ -1,6 +1,6 @@
 {
   "name": "material-timer",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "A minimalist Material 3 Expressive timer, stopwatch and desk clock for the web.",

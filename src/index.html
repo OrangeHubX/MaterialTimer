@@ -58,27 +58,34 @@
       <section id="face" aria-label="Timer">
         <div id="progress-fill" aria-hidden="true"></div>
         <div id="face-inner">
-          <div id="mode-chip-slot" class="soft"></div>
-          <div id="sessions" class="soft" aria-label="Focus sessions"></div>
-          <div id="today" class="soft" aria-live="polite"></div>
-          <div id="sw-pendulum" hidden></div>
-          <div id="analog-slot" hidden></div>
-          <div id="time" role="timer" aria-atomic="true">00:00</div>
-          <div id="subline"></div>
-          <div id="presets" class="soft" role="group" aria-label="Quick timers" hidden></div>
-          <div id="wave-slot" hidden></div>
-          <div id="dur-row" class="soft">
-            <span id="dec-slot"></span>
-            <span id="dur-label">25 min</span>
-            <span id="inc-slot"></span>
+          <!-- Three rows: the time is always at the centre of the face, whatever shows above or below it. -->
+          <div id="face-top" class="face-group">
+            <div id="mini-clock" hidden></div>
+            <div id="mode-chip-slot" class="soft"></div>
+            <div id="sessions" class="soft" aria-label="Focus sessions"></div>
+            <div id="today" class="soft" aria-live="polite"></div>
+            <div id="sw-pendulum" hidden></div>
           </div>
-          <div id="controls" class="soft"></div>
+          <div id="face-mid">
+            <div id="analog-slot" hidden></div>
+            <div id="time" role="timer" aria-atomic="true"><span class="t-wrap">00:00</span></div>
+          </div>
+          <div id="face-bottom" class="face-group">
+            <div id="subline"></div>
+            <div id="presets" class="soft" role="group" aria-label="Quick timers" hidden></div>
+            <div id="wave-slot" hidden></div>
+            <div id="dur-row" class="soft">
+              <span id="dec-slot"></span>
+              <span id="dur-label">25 min</span>
+              <span id="inc-slot"></span>
+            </div>
+            <div id="controls" class="soft"></div>
+          </div>
         </div>
       </section>
     </main>
   </div>
 
-  <div id="ps-overlay" aria-hidden="true"></div>
   <audio id="alarm-audio" src="timer-alarm.mp3" loop preload="auto"></audio>
   <noscript>Material Timer needs JavaScript.</noscript>
   <script type="module" src="%APP_JS%"></script>

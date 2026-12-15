@@ -2,7 +2,11 @@
 
 A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in Material 3 Expressive.
 
-- **Four modes:** Clock (digital or analog, 12/24-hour, optional seconds and date), Focus (Pomodoro with your own focus, break and cycle lengths, optional auto-start, an intention on the chip and a count of today's sessions), Timer (one-tap presets, your last three timers, any duration, renameable) and Stopwatch (with the pendulum).
+- **Four modes:** Clock (digital or analog, with or without numerals; 12/24-hour, optional seconds, date and a ticking sound), Focus (Pomodoro with your own focus, break and cycle lengths, optional auto-start, an intention on the chip and a count of today's sessions), Timer (one-tap presets, your last three timers, any duration, renameable) and Stopwatch (with the pendulum).
+- **A clock everywhere:** Settings → Display can keep the time, or the time and date, at the top of the other modes, also in full screen.
+- **Quick to set:** click the time (or press T) and type it in place: hours first, two digits per field, Enter to start. On touch screens a keypad opens instead.
+- **Expressive digits:** light while idle, bold while running, with a spring between the two. Settings → Appearance → Digit size scales them from 70% to 130%.
+- **Fidgets:** pressing the digits or the dial squeezes them, and they spring back. On the analog clock, any hand can be grabbed and turned; let go and it springs back to the time.
 - **Bookmarkable:** the address bar always describes what is on screen, so a bookmark opens the same mode and timer. Links never start a timer by themselves, because browsers block sound until you interact. Examples:
   - `?mode=clock`, `?mode=stopwatch`
   - `?mode=focus&focus=50&short=10&long=20&sessions=4`
@@ -11,11 +15,11 @@ A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in
   The installed app has shortcuts for Focus, a 5-minute timer, Clock and Stopwatch.
 - **Live tab icon:** a ring with the minutes left, so a pinned or background tab still shows the timer. Safari may keep the static icon.
 - **Gentle alarm:** Chime, Marimba and Soft beep are synthesised in the page. Classic is the original mp3. You can set the volume and fade in, and the alarm stops by itself after a minute.
-- **Warm colours:** six presets (Clay, Sage, Honey, Rose, Lavender, Sea) generated with the M3 2025 colour spec (tonal spot). Breaks use the tertiary colours. Text over the progress fill switches to the fill's on-colour at the fill's edge. The build checks every colour pair the app draws for WCAG contrast and fails if one falls short.
+- **Warm colours:** six presets (Clay, Sage, Honey, Rose, Lavender, Sea) generated with the M3 2025 colour spec (tonal spot). The digits take the accent colour. Breaks turn the whole face to a tertiary-tinted surface with tertiary digits, so a break is obvious at a glance. Text over the progress fill switches to the fill's on-colour at the fill's edge. The build checks every colour pair the app draws for WCAG contrast and fails if one falls short.
 - **Night light:** between two hours you choose, a dim, warm dark theme.
-- **Desk and monitor use:** full screen hides the controls after a few seconds, Power save blacks out an OLED screen, and Keep screen awake holds a Wake Lock.
+- **Desk and monitor use:** the time always sits at the centre of the screen; full screen hides the controls after a few seconds, Power save blacks out an OLED screen, and Keep screen awake holds a Wake Lock.
 - **Picture-in-picture:** in Chrome and Edge on desktop, the live timer and its buttons move into an always-on-top window. In browsers that only support video picture-in-picture, a drawn copy of the face is shown, with play, pause and skip from the media controls.
-- **Progress:** phones always use the rising full-screen fill. Wider windows can switch to a slowly moving wavy progress bar in Settings.
+- **Progress:** phones always use the rising full-screen fill, which moves smoothly and stops exactly when you pause. Wider windows can switch to a slowly moving wavy progress bar in Settings.
 - **Type:** [Allo](https://allo.joshpuckett.me) by Josh Puckett, with a Rounded or Sharp style in Settings. Icons switch style with it.
 - **Keyboard:**
 
@@ -31,6 +35,7 @@ A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in
   | P | Picture-in-picture |
   | C | Copy link |
   | ? | All shortcuts |
+- Closing the tab while a timer runs asks first.
 - Installable PWA that works offline.
 
 ## Development

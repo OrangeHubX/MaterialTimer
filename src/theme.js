@@ -42,6 +42,7 @@ function applyTo(doc) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.mode = dark ? 'dark' : 'light';
   root.dataset.font = settings.fontStyle;
+  root.style.setProperty('--time-scale', String(settings.timeScale / 100));
   // Components that draw on canvas (the wavy progress bar) re-read their colours
   // when a data-theme attribute changes.
   root.dataset.theme = `mt-${key}`;
@@ -74,7 +75,7 @@ export function attachDocument(doc) {
 
 darkQuery.addEventListener('change', () => settings.theme === 'system' && applyTheme());
 onChange((key) => {
-  if (key === 'seed' || key === 'theme' || key === 'fontStyle') applyTheme();
+  if (key === 'seed' || key === 'theme' || key === 'fontStyle' || key === 'timeScale') applyTheme();
   if (key === 'nightLight' || key === 'nightFrom' || key === 'nightTo') {
     if (!syncNight()) applyTheme();
   }

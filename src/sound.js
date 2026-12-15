@@ -1,7 +1,7 @@
 // Alarm sounds. Chime, Marimba and Soft beep are synthesised with Web Audio (no
 // files). Classic is the v1 mp3. Every repeat for the whole ring is scheduled on the
 // audio clock up front, so a throttled background tab cannot stall it. The ring stops
-// by itself after RING_SECONDS.
+// by itself after RING_SECONDS. Clock mode can also tick each second (ticking()).
 
 export const SOUNDS = [
   { value: 'chime', text: 'Chime' },
@@ -154,5 +154,69 @@ export function playOnce(kind, { volume = 70, audio } = {}) {
   setTimeout(() => out.disconnect(), 4000);
 }
 
+// ---------------------------------------------------------------------------
+// Ticking (Clock mode, off by default): a short band-passed noise click each
+// wall-clock second, alternating tick and tock. Ticks are scheduled on the audio
+// clock about 1.5 s ahead; ticking() is called from the clock's tick to top it up.
+// ---------------------------------------------------------------------------
+
+let ticker = null; // { bus, until (wall ms scheduled up to), count }
+let noise = null;
+
+function noiseBuffer(c) {
+  if (noise) return noise;
+  noise = c.createBuffer(1, Math.ceil(c.sampleRate * 0.03), c.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
+  return noise;
+}
+
+/** Keeps ticks scheduled while `on`; stops them otherwise. `volume` 0..100. */
+export function ticking(on, volume = 40) {
+  const c = ctx;
+  if (!on || !c || c.state !== 'running') return stopTicking();
+  const level = (Math.max(0, Math.min(100, volume)) / 100) ** 2 * 0.9;
+  if (!ticker) {
+    const bus = c.createGain();
+    bus.connect(c.destination);
+    ticker = { bus, until: Math.floor(Date.now() / 1000) * 1000, count: 0 };
+  }
+  ticker.bus.gain.setTargetAtTime(level, c.currentTime, 0.02);
+  const now = Date.now();
+  const offset = c.currentTime - now / 1000; // audio time = wall time + offset
+  for (let ms = Math.max(ticker.until + 1000, Math.ceil(now / 1000) * 1000); ms <= now + 1500; ms += 1000) {
+    const t = ms / 1000 + offset;
+    const src = c.createBufferSource();
+    src.buffer = noiseBuffer(c);
+    const band = c.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = (ms / 1000) % 2 ? 2600 : 3400;
+    band.Q.value = 1.4;
+    const env = c.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(1, t + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+    src.connect(band).connect(env).connect(ticker.bus);
+    src.start(t);
+    src.stop(t + 0.04);
+    ticker.until = ms;
+    ticker.count++;
+  }
+}
+
+export function stopTicking() {
+  if (!ticker) return;
+  const { bus } = ticker;
+  ticker = null;
+  bus.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+  setTimeout(() => bus.disconnect(), 100);
+}
+
 /** For automated checks. */
-export const debug = () => ({ ringing: !!ring, nodes: ring?.nodes?.length || 0, context: ctx?.state || 'none' });
+export const debug = () => ({
+  ringing: !!ring,
+  nodes: ring?.nodes?.length || 0,
+  context: ctx?.state || 'none',
+  ticking: !!ticker,
+  ticks: ticker?.count || 0,
+});

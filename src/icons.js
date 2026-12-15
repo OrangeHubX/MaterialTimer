@@ -21,7 +21,6 @@ import rounded_fullscreen from '@material-symbols/svg-400/rounded/fullscreen.svg
 import rounded_fullscreen_exit from '@material-symbols/svg-400/rounded/fullscreen_exit.svg';
 import rounded_picture_in_picture_alt from '@material-symbols/svg-400/rounded/picture_in_picture_alt.svg';
 import rounded_pip_exit from '@material-symbols/svg-400/rounded/pip_exit.svg';
-import rounded_close from '@material-symbols/svg-400/rounded/close.svg';
 import rounded_backspace from '@material-symbols/svg-400/rounded/backspace.svg';
 import rounded_notifications_active_fill from '@material-symbols/svg-400/rounded/notifications_active-fill.svg';
 import rounded_edit from '@material-symbols/svg-400/rounded/edit.svg';
@@ -31,9 +30,8 @@ import rounded_dark_mode from '@material-symbols/svg-400/rounded/dark_mode.svg';
 import rounded_light_mode from '@material-symbols/svg-400/rounded/light_mode.svg';
 import rounded_brightness_auto from '@material-symbols/svg-400/rounded/brightness_auto.svg';
 import rounded_link from '@material-symbols/svg-400/rounded/link.svg';
+import rounded_coffee from '@material-symbols/svg-400/rounded/coffee.svg';
 import rounded_keyboard from '@material-symbols/svg-400/rounded/keyboard.svg';
-import rounded_volume_up from '@material-symbols/svg-400/rounded/volume_up.svg';
-import rounded_undo from '@material-symbols/svg-400/rounded/undo.svg';
 import sharp_schedule from '@material-symbols/svg-400/sharp/schedule.svg';
 import sharp_schedule_fill from '@material-symbols/svg-400/sharp/schedule-fill.svg';
 import sharp_timer from '@material-symbols/svg-400/sharp/timer.svg';
@@ -54,7 +52,6 @@ import sharp_fullscreen from '@material-symbols/svg-400/sharp/fullscreen.svg';
 import sharp_fullscreen_exit from '@material-symbols/svg-400/sharp/fullscreen_exit.svg';
 import sharp_picture_in_picture_alt from '@material-symbols/svg-400/sharp/picture_in_picture_alt.svg';
 import sharp_pip_exit from '@material-symbols/svg-400/sharp/pip_exit.svg';
-import sharp_close from '@material-symbols/svg-400/sharp/close.svg';
 import sharp_backspace from '@material-symbols/svg-400/sharp/backspace.svg';
 import sharp_notifications_active_fill from '@material-symbols/svg-400/sharp/notifications_active-fill.svg';
 import sharp_edit from '@material-symbols/svg-400/sharp/edit.svg';
@@ -64,9 +61,8 @@ import sharp_dark_mode from '@material-symbols/svg-400/sharp/dark_mode.svg';
 import sharp_light_mode from '@material-symbols/svg-400/sharp/light_mode.svg';
 import sharp_brightness_auto from '@material-symbols/svg-400/sharp/brightness_auto.svg';
 import sharp_link from '@material-symbols/svg-400/sharp/link.svg';
+import sharp_coffee from '@material-symbols/svg-400/sharp/coffee.svg';
 import sharp_keyboard from '@material-symbols/svg-400/sharp/keyboard.svg';
-import sharp_volume_up from '@material-symbols/svg-400/sharp/volume_up.svg';
-import sharp_undo from '@material-symbols/svg-400/sharp/undo.svg';
 
 const rounded = {
   'schedule': rounded_schedule,
@@ -89,7 +85,6 @@ const rounded = {
   'fullscreen_exit': rounded_fullscreen_exit,
   'picture_in_picture_alt': rounded_picture_in_picture_alt,
   'pip_exit': rounded_pip_exit,
-  'close': rounded_close,
   'backspace': rounded_backspace,
   'notifications_active-fill': rounded_notifications_active_fill,
   'edit': rounded_edit,
@@ -99,9 +94,8 @@ const rounded = {
   'light_mode': rounded_light_mode,
   'brightness_auto': rounded_brightness_auto,
   'link': rounded_link,
+  'coffee': rounded_coffee,
   'keyboard': rounded_keyboard,
-  'volume_up': rounded_volume_up,
-  'undo': rounded_undo,
 };
 const sharp = {
   'schedule': sharp_schedule,
@@ -124,7 +118,6 @@ const sharp = {
   'fullscreen_exit': sharp_fullscreen_exit,
   'picture_in_picture_alt': sharp_picture_in_picture_alt,
   'pip_exit': sharp_pip_exit,
-  'close': sharp_close,
   'backspace': sharp_backspace,
   'notifications_active-fill': sharp_notifications_active_fill,
   'edit': sharp_edit,
@@ -134,9 +127,8 @@ const sharp = {
   'light_mode': sharp_light_mode,
   'brightness_auto': sharp_brightness_auto,
   'link': sharp_link,
+  'coffee': sharp_coffee,
   'keyboard': sharp_keyboard,
-  'volume_up': sharp_volume_up,
-  'undo': sharp_undo,
 };
 
 const SETS = { round: rounded, sharp };
