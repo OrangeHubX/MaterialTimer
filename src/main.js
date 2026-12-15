@@ -237,9 +237,28 @@ resetBtn.addEventListener('click', () => {
   doReset();
 });
 playBtn.addEventListener('click', () => {
+  // Editing the time: Play sets it and starts, like Enter, so a mouse needs no keyboard.
+  if (timeEdit.open) return commitTimeEdit();
   haptic('confirm');
   toggleRun();
 });
+
+// The play button's corners morph square ↔ round on start and pause. m3e springs the
+// radius only while pressed, and toward 9999px, which reaches round at once; so the
+// round radius is set to exactly half the height, and the corners always spring.
+function smoothPlayMorph() {
+  const root = playBtn.shadowRoot;
+  if (!root || root.querySelector('style[data-mt]')) return;
+  const st = document.createElement('style');
+  st.dataset.mt = '';
+  st.textContent = '@media (prefers-reduced-motion: no-preference) { .base { transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), border-radius var(--spring-fast-spatial) !important; } }';
+  root.append(st);
+}
+customElements.whenDefined('m3e-icon-button').then(() => requestAnimationFrame(smoothPlayMorph));
+new ResizeObserver(() => {
+  const half = `${playBtn.offsetHeight / 2}px`;
+  for (const size of ['', 'extra-small-', 'small-', 'medium-', 'large-', 'extra-large-']) playBtn.style.setProperty(`--m3e-icon-button-${size}shape-round`, half);
+}).observe(playBtn);
 skipBtn.addEventListener('click', () => {
   haptic('heavy');
   doSkip();
@@ -340,8 +359,8 @@ function timeText(now = Date.now()) {
   }
   if (state.mode === 'stopwatch') return [engine.fmt(Math.floor(engine.stopwatchMs(now) / 1000)), ''];
   let hint = '';
-  if (state.mode === 'custom' && !state.running) {
-    if (timeEdit.open) hint = 'Enter to start · Esc to cancel';
+  if (state.mode === 'custom') {
+    if (timeEdit.open) hint = 'Enter or ▶ to start · Esc to cancel';
     else hint = finePointer.matches ? 'Click the time to change it' : 'Tap the time to change it';
   }
   return [engine.fmt(engine.remainingSeconds(now)), hint];
@@ -374,6 +393,7 @@ function renderTime(now = Date.now()) {
     els.time.classList.toggle('long', t.length > 5 || timeEdit.open);
     els.subline.textContent = sub;
     els.subline.classList.toggle('hint', state.mode === 'custom');
+    els.subline.classList.toggle('held', state.mode === 'custom' && state.running);
     document.title = state.running || engine.isDirty() ? `${t} · ${engine.modeLabel()}` : 'Material Timer';
   }
   const value = toSeconds(segments.map((s) => s.text).join(':'));
@@ -640,7 +660,9 @@ function render() {
   els.sessions.hidden = mode !== 'pomodoro';
   renderToday();
   els.today.hidden = mode !== 'pomodoro' || !els.today.textContent;
-  els.presets.hidden = mode !== 'custom' || state.running;
+  els.presets.hidden = mode !== 'custom';
+  els.presets.classList.toggle('held', state.running);
+  els.presets.inert = state.running;
   els.durRow.hidden = mode !== 'pomodoro';
   els.durRow.classList.toggle('dimmed', state.running);
   els.durLabel.textContent = `${state.focusDur / 60} min`;
@@ -660,7 +682,7 @@ function render() {
   els.waveSlot.hidden = !(useWave() && countdown);
 
   playBtn.setIcon(state.running ? 'pause-fill' : 'play_arrow-fill');
-  playBtn.setLabel(state.running ? 'Pause' : 'Start');
+  playBtn.setLabel(state.running ? 'Pause' : timeEdit.open ? 'Set the time and start' : 'Start');
   playBtn.setAttribute('shape', state.running ? 'rounded' : 'square');
 
   const cycle = engine.cycleLength();
@@ -1161,7 +1183,9 @@ const editEl = h('span', { class: 't-edit' });
 const FIELDS = ['Hours', 'Minutes', 'Seconds'].map((name) => h('input', { type: 'text', inputmode: 'numeric', maxlength: 2, autocomplete: 'off', 'aria-label': name }));
 FIELDS.forEach((input, i) => {
   if (i) editEl.append(h('span', { class: 't-colon' }, ':'));
-  editEl.append(input);
+  // The field's highlight is drawn by its wrapper, trimmed to the digits' height, so
+  // it stays inside the edit frame (the input itself is a full line high).
+  editEl.append(h('span', { class: 't-field' }, input));
   input.addEventListener('focus', () => {
     timeEdit.field = i;
     timeEdit.typed = '';
@@ -1170,6 +1194,36 @@ FIELDS.forEach((input, i) => {
   input.addEventListener('pointerdown', (e) => e.stopPropagation());
   input.addEventListener('keydown', onEditKey);
   input.addEventListener('beforeinput', (e) => e.preventDefault()); // keydown does the typing
+  // The mouse wheel turns a field: up for more, down for less. A wheel notch is one
+  // step; a trackpad's small deltas add up to one step per 40px.
+  let wheelAcc = 0;
+  input.addEventListener(
+    'wheel',
+    (e) => {
+      if (!timeEdit.open) return;
+      e.preventDefault();
+      if (timeEdit.field !== i) input.focus({ preventScroll: true });
+      // A wheel notch is about 100px (or 3 lines); one fast spin can carry several.
+      const notch = e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50;
+      let steps;
+      if (notch) {
+        wheelAcc = 0;
+        steps = Math.max(1, Math.round(Math.abs(e.deltaY) / (e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 / 3 : 100)));
+      } else {
+        wheelAcc += e.deltaY;
+        if (Math.abs(wheelAcc) < 40) return;
+        steps = 1;
+      }
+      const dir = (notch ? e.deltaY : wheelAcc) < 0 ? 1 : -1;
+      if (!notch) wheelAcc = 0;
+      const before = input.value;
+      setField(i, (parseInt(input.value, 10) || 0) + dir * steps);
+      timeEdit.typed = '';
+      input.select();
+      if (input.value !== before) haptic('tick');
+    },
+    { passive: false },
+  );
 });
 editEl.addEventListener('focusout', (e) => {
   if (!timeEdit.open || editEl.contains(e.relatedTarget)) return;
@@ -1204,6 +1258,7 @@ function openTimeEdit() {
   setField(2, d % 60);
   timeEdit.open = true;
   els.time.classList.add('editing');
+  playBtn.setLabel('Set the time and start');
   renderTime();
   focusField(0);
   FIELDS[0].select();
@@ -1213,6 +1268,7 @@ function closeTimeEdit() {
   if (!timeEdit.open) return;
   timeEdit.open = false;
   els.time.classList.remove('editing');
+  playBtn.setLabel('Start');
   if (editEl.contains(editEl.ownerDocument.activeElement)) els.time.focus({ preventScroll: true });
   renderTime();
 }

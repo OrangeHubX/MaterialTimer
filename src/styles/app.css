@@ -513,6 +513,12 @@ body.ps-active .t-over { display: none; }
 }
 
 #time.editing .t-move { display: none; }
+/* Edit mode is framed, like a focused outlined field: 2px primary, extra-large corners. */
+#time.editing {
+  outline: 2px solid var(--c-primary);
+  outline-offset: calc(var(--face-gap) / 2);
+  border-radius: var(--shape-xl);
+}
 #time.editing .t-edit { display: flex; margin-block: calc(var(--trim-top, 0.15) * -1em) calc(var(--trim-bottom, 0.15) * -1em); }
 
 .t-edit input {
@@ -533,10 +539,22 @@ body.ps-active .t-over { display: none; }
 
 .t-edit input::selection { background: transparent; color: inherit; }
 
-.t-edit input:focus {
+/* The focused field's highlight: the wrapper's ::before, from the digits' top to
+   their baseline plus a little (the --trim-* insets measured from the font), with
+   large corners, inside the edit frame. */
+.t-field { position: relative; display: inline-flex; }
+.t-field::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--trim-top, 0.15) * 1em - 8px) 0.03em calc(var(--trim-bottom, 0.15) * 1em - 8px);
+  border-radius: 16px; /* large */
   background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
+  opacity: 0;
+  transition: opacity var(--spring-fast-effects);
 }
+.t-field:focus-within::before { opacity: 1; }
+.t-field input { position: relative; }
+.t-edit .t-field:focus-within input { color: var(--md-sys-color-on-primary-container); }
 
 .t-edit .t-colon { color: var(--c-on-surface-variant); }
 
@@ -551,6 +569,11 @@ body.ps-active .t-over { display: none; }
 
 /* The time is held at the centre by the grid, so an empty line can collapse. */
 #subline:empty { display: none; }
+
+/* Timer: while it runs, the hint and the presets fade but keep their room, so the
+   controls below them don't jump up under the finger. */
+#subline, #presets { transition: opacity var(--spring-fast-effects), visibility var(--spring-fast-effects); }
+#subline.held, #presets.held { opacity: 0; visibility: hidden; }
 
 /* Hints are supporting text: body-medium at every size, full screen included. */
 #subline.hint {
@@ -578,7 +601,12 @@ body:not(.ps-active) #face.use-fill #subline {
 /* Horizontal swipes on the face switch modes (main.js swipeModes); vertical stays the browser's. */
 #face { touch-action: pan-y pinch-zoom; }
 
-.analog { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; transform-origin: 50% 50%; }
+/* Three layers (analog.js): the SVG dial, the canvas hands, the SVG grab lines. */
+.analog-wrap { position: relative; width: 100%; height: 100%; touch-action: none; transform-origin: 50% 50%; }
+.analog { display: block; width: 100%; height: 100%; overflow: visible; }
+.analog-wrap > .a-hands,
+.analog-wrap > .analog-hit { position: absolute; inset: 0; width: 100%; height: 100%; }
+.a-hands, .analog-hit { pointer-events: none; }
 .analog .a-dial { fill: var(--md-sys-color-surface-container-high); }
 .analog .a-mark { fill: var(--md-sys-color-outline-variant); }
 .analog .a-num {
@@ -589,7 +617,7 @@ body:not(.ps-active) #face.use-fill #subline {
 }
 .analog.numbers .a-mark { display: none; }
 .analog:not(.numbers) .a-num { display: none; }
-.analog .a-hand { pointer-events: none; }
+.analog .a-hand { pointer-events: none; } /* hidden colour carriers for the canvas */
 .analog .a-grab {
   stroke: transparent;
   stroke-width: 22;
@@ -598,7 +626,7 @@ body:not(.ps-active) #face.use-fill #subline {
   cursor: grab;
 }
 .analog .a-grab.dragging { cursor: grabbing; }
-/* The hands are filled paths (analog.js), sized there. */
+/* The hands' colours: the canvas reads these fills (analog.js). */
 .analog .a-hour { fill: var(--c-primary); }
 .analog .a-min { fill: var(--c-on-surface); }
 .analog .a-sec { fill: var(--md-sys-color-tertiary); }

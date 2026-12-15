@@ -162,6 +162,12 @@ The indicators in `indicators.js`:
 - **Time entry:** touch opens the keypad sheet; mouse, pen and keyboard edit the digits in place (`openTimeEntry()` decides by the last input type).
   - When focus leaves the editor because of a press, it closes only after the release (`pointerHeld`). Closing shrinks the time and moves the chips, so closing on the press made a click on "Custom…" or a preset miss.
   - Clicking the time or "Custom…" while editing keeps the editor open.
+  - Edit mode is framed (`#time.editing` outline: 2px primary, extra-large corners, offset half `--face-gap`). The focused field's highlight is its `.t-field` wrapper's `::before`, trimmed to the digits by `--trim-*`, so it stays inside the frame.
+  - The mouse wheel over a field turns it: one step per notch (a fast spin can carry several), one per 40px of trackpad scroll.
+  - While editing, the play button sets the time and starts (`commitTimeEdit()`), like Enter; its label says so.
+- **Controls:**
+  - The play button never moves when pressed. In Timer the hint and the presets **fade but keep their room** while running (`.held`: `visibility: hidden`, `inert`), because the group under the time is centred and hiding them shifted the controls up.
+  - Its square ↔ round morph: the round radius is set to exactly half its height (`--m3e-icon-button-*shape-round`, from a `ResizeObserver`), and a `<style data-mt>` added to its shadow root springs `border-radius` on every change. m3e animates the radius only while pressed, and toward 9999px, which looked like a snap. Re-check after an m3e upgrade.
 - **Touch gestures:**
   - A horizontal swipe on `#face` changes mode (`swipeModes()`, through `trySwitchMode`, so it confirms when dirty).
   - It ignores swipes that start on `SWIPE_SKIP` (hands, presets, inputs, m3e buttons and chips), and swallows the click a swipe ends with.
@@ -173,10 +179,10 @@ The indicators in `indicators.js`:
   - PiP is hidden on touch-only devices (`pipAllowed()`).
 - **Analog face:**
   - The dial is `materialShapePath('cookie12Sided')`, with optional numerals; the hands turn by the shortest way.
-  - Each hand has an invisible wide `.a-grab` line on top to drag it (pointer capture); on release it springs back to the time.
-  - The visible hands are **filled stadium paths** (`bar()` in `analog.js`), not stroked lines: thick strokes at an angle rasterised with stepped edges on Windows. The invisible `.a-grab` lines stay strokes.
-  - The minute hand steps once a minute (the hour hand with it); only the second hand moves every second. Springing the long hands a fraction of a degree each second made their edge steps crawl visibly at 100% scaling. `paint()` skips a transform that hasn't changed.
-  - **Hands turn through the SVG `transform` attribute with a JS spring, never a CSS transform/transition.** Chrome gives a CSS-transformed SVG element its own compositor layer, and where the GPU compositor skips layer-edge anti-aliasing (Windows) the hands' long sides come out jagged.
+  - Three layers in `.analog-wrap` (`analog.element`): the SVG dial (dial, marks, numerals), a **canvas with the hands and the hub**, and an SVG of invisible wide `.a-grab` lines on top to drag the hands (pointer capture); on release a hand springs back to the time.
+  - **The hands are drawn on the canvas, at device pixels (cap 3).** As SVG (stroked lines, then filled paths, turned by the `transform` attribute) they went through Chrome's tiled raster, which on Windows showed stepped edges while a hand moved (a drag, the spring back) and sharpened only a moment after it stopped. Never move them back into the SVG or turn them with CSS transforms.
+  - Their colours stay in CSS: hidden `.a-hour` / `.a-min` / `.a-sec` / `.a-hub` shapes in the SVG carry the fills (night, break and power-save rules included), and `draw()` reads them with `getComputedStyle`. `set()` redraws every call, so a colour change shows within a second.
+  - The minute hand steps once a minute (the hour hand with it); only the second hand moves every second. Springing the long hands a fraction of a degree each second made their edges crawl.
 - **Settings keys:**
   - v3.1 renamed the last v1.x keys: `showPendulum` → `swIndicatorOn`, `showPendulumIdle` → `swIndicatorIdle`, `psEnabled` → `powerSave`, `psMinutes` → `powerSaveMinutes`.
   - `RENAMED` in `settings.js` moves a stored value once and deletes the old key.

@@ -7,11 +7,13 @@
 // back to the time when let go. Listeners sit on the elements themselves (pointer
 // capture), so this also works after the face moves into a PiP window.
 //
-// Hands turn through the SVG `transform` attribute, animated here, never by a CSS
-// transform or transition: Chrome gives a CSS-transformed SVG element its own
-// compositor layer, and where the GPU compositor skips layer-edge anti-aliasing
-// (seen on Windows) the hand's long sides come out jagged. Drawn inside the SVG,
-// hands are anti-aliased like the dial.
+// The hands and the hub are drawn on a canvas over the SVG dial, at the screen's
+// pixel density. As SVG they went through Chrome's tiled raster, which on Windows
+// showed stepped edges while a hand moved (a drag, the spring back) and only
+// sharpened a moment after it stopped. A canvas draws every frame with the same
+// anti-aliasing. The SVG keeps the dial, the marks, the numerals and the invisible
+// grab lines; the hidden hand shapes there only carry the colours (CSS sets them,
+// with the night, break and power-save rules), which the canvas reads.
 import { materialShapePath } from 'material/core/shapes';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -43,10 +45,21 @@ const STEP = { hour: 30, min: 6, sec: 6 };
  *   onLand: a let-go hand finished springing back to the time.
  */
 export function createAnalog({ onGrab, onStep, onLand } = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'analog-wrap';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 200 200');
   svg.setAttribute('class', 'analog');
   svg.setAttribute('aria-hidden', 'true');
+  const canvas = document.createElement('canvas');
+  canvas.className = 'a-hands';
+  canvas.setAttribute('aria-hidden', 'true');
+  // The canvas sits under the SVG's grab lines (pointer-events: none on it).
+  const hitLayer = document.createElementNS(NS, 'svg');
+  hitLayer.setAttribute('viewBox', '0 0 200 200');
+  hitLayer.setAttribute('class', 'analog analog-hit');
+  hitLayer.setAttribute('aria-hidden', 'true');
+  wrap.append(svg, canvas, hitLayer);
   const at = (i, r) => {
     const a = (i * Math.PI) / 6;
     return [(100 + r * Math.sin(a)).toFixed(2), (100 - r * Math.cos(a)).toFixed(2)];
@@ -60,35 +73,69 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
     return `<text class="a-num" x="${x}" y="${y}">${i === 0 ? 12 : i}</text>`;
   }).join('');
   const line = (cls, y1, y2) => `<line class="${cls}" x1="100" y1="${y1}" x2="100" y2="${y2}"/>`;
-  // A visible hand is a filled stadium (a bar with round ends), not a stroked line:
-  // Chrome's GPU raster anti-aliases a filled path like the dial, while a thick
-  // stroke at an angle came out with stepped edges on Windows.
-  const bar = (cls, y1, y2, w) => {
-    const r = w / 2;
-    const [l, rt, top, bot] = [100 - r, 100 + r, y2, y1].map((v) => +v.toFixed(3));
-    return `<path class="${cls}" d="M${l} ${top}A${r} ${r} 0 0 1 ${rt} ${top}V${bot}A${r} ${r} 0 0 1 ${l} ${bot}Z"/>`;
-  };
   svg.innerHTML = `
     <path class="a-dial" d="${materialShapePath('cookie12Sided', 200)}"/>
     ${marks}${nums}
-    ${HANDS.map(([n, y1, y2, w]) => bar(`a-hand a-${n}`, y1, y2, w)).join('')}
-    <circle class="a-hub" cx="100" cy="100" r="7"/>
-    ${HANDS.map(([n, , y2]) => line(`a-grab a-hand a-grab-${n}`, 100, y2)).join('')}`;
+    ${HANDS.map(([n]) => `<rect class="a-hand a-${n}" width="0" height="0"/>`).join('')}
+    <circle class="a-hub" r="0"/>`;
+  hitLayer.innerHTML = HANDS.map(([n, , y2]) => line(`a-grab a-grab-${n}`, 100, y2)).join('');
 
   const hands = Object.fromEntries(
     HANDS.map(([n]) => [
       n,
-      { el: svg.querySelector(`.a-${n}`), grab: svg.querySelector(`.a-grab-${n}`), step: STEP[n], deg: null, shown: 0, anim: null, held: false },
+      { el: svg.querySelector(`.a-${n}`), grab: hitLayer.querySelector(`.a-grab-${n}`), step: STEP[n], deg: null, shown: 0, anim: null, held: false },
     ]),
   );
+
+  const hub = svg.querySelector('.a-hub');
+  let drawQueued = false;
 
   function paint(hand, deg) {
     hand.shown = deg;
     const t = `rotate(${deg.toFixed(3)} 100 100)`;
-    if (hand.el.getAttribute('transform') === t) return; // unchanged: no repaint
-    hand.el.setAttribute('transform', t);
-    hand.grab.setAttribute('transform', t);
+    if (hand.grab.getAttribute('transform') !== t) hand.grab.setAttribute('transform', t);
+    queueDraw();
   }
+
+  /** One draw per task, however many hands moved. */
+  function queueDraw() {
+    if (drawQueued) return;
+    drawQueued = true;
+    queueMicrotask(draw);
+  }
+
+  // Draws the hands and the hub, in the dial's 200-unit space, at device pixels.
+  function draw() {
+    drawQueued = false;
+    const win = wrap.ownerDocument.defaultView;
+    if (!win) return;
+    const size = wrap.getBoundingClientRect().width;
+    if (!size) return;
+    const dpr = Math.min(3, win.devicePixelRatio || 1);
+    const px = Math.round(size * dpr);
+    if (canvas.width !== px) canvas.width = canvas.height = px;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, px, px);
+    const k = px / 200;
+    for (const [n, tail, tip, w] of HANDS) {
+      const hand = hands[n];
+      if (hand.deg === null || hand.el.style.display === 'none') continue;
+      ctx.setTransform(k, 0, 0, k, 100 * k, 100 * k);
+      ctx.rotate((hand.shown * Math.PI) / 180);
+      ctx.fillStyle = win.getComputedStyle(hand.el).fill;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, tip - 100 - w / 2, w, tail - tip + w, w / 2);
+      ctx.fill();
+    }
+    ctx.setTransform(k, 0, 0, k, 100 * k, 100 * k);
+    ctx.fillStyle = win.getComputedStyle(hub).fill;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Redraw at the new size; the face's window may change (PiP), so set() also redraws.
+  new ResizeObserver(queueDraw).observe(wrap);
 
   // One frame loop for all hands, on the window that holds the face (the PiP
   // window while it is open).
@@ -183,7 +230,7 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
   }
 
   const api = {
-    element: svg,
+    element: wrap,
     /** Sets the hands for a time; `seconds` shows the second hand. */
     set(now, seconds, numbers = svg.classList.contains('numbers')) {
       last = { now, seconds };
@@ -200,6 +247,7 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
       turn(hands.sec, s * 6, spring);
       hands.sec.el.style.display = hands.sec.grab.style.display = seconds ? '' : 'none';
       svg.classList.toggle('numbers', numbers);
+      queueDraw(); // colours may have changed (theme, night, break, power save)
     },
     /** True while a hand is held. */
     held: () => Object.values(hands).some((h) => h.held),
