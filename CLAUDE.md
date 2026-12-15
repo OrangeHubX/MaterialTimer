@@ -92,6 +92,7 @@ The indicators in `indicators.js`:
 - **Face layout:**
   - `#face-inner` is a three-row grid (`#face-top`, `#face-mid`, `#face-bottom`, rows `1fr auto 1fr`), so the time sits at the centre.
   - Each group centres in its own row, so the room between a group and the digits is about the room between it and the face's edge (the user's request). `--face-gap` is only the least room on the digits' side.
+  - Except what belongs to the time: the focus dots (`#sessions`) and the stopwatch indicator (`#sw-pendulum`, `#sw-ind`) stay `--face-gap` above the digits (`order: 2`). The chip, small clock and today's count centre in the room above them, between `#face-top`'s `::before` and `::after` spacers.
   - `.t-move` is trimmed to the glyphs with negative margins (`--trim-top` / `--trim-bottom`, measured from the font by `measureTrim()`), so the gaps are what they look like.
   - Put new elements in the top or bottom group, never between them.
   - Don't give the first or last element of a group an outer margin (that is why `#dur-row` has `margin-bottom`, not `#controls` a `margin-top`).
@@ -106,6 +107,7 @@ The indicators in `indicators.js`:
   - Tests read `#time .t-wrap` (plain time text) or `#time`'s `aria-label`, because `#time` also holds the in-place editor (`.t-edit`).
   - Call `digits.reset()` when the time jumps for a non-tick reason (mode switch, new time), so it doesn't roll.
   - Each digit cell reaches `--roll-fade` (0.22em) beyond its glyph, through padding with an equal negative margin. The roll's mask fades only in that band, so the resting glyph is never faded and nothing pops when the mask comes off.
+  - A roll travels one cell plus that band (`ROLL_FADE` in `digits.js`, which must match `--roll-fade`), and the old glyph sits as far away. The glyph that comes in starts, and the one that goes out ends, wholly out of sight. At 100% the incoming glyph's ink showed in the band at the start.
 - **Colour on colour:** every foreground uses the `on-*` role of the surface under it.
   - Tonal buttons on the face (reset, skip, ±) get `.over-fill` once the fill's edge passes their centre (`controlsOverFill()`, called from `splitOverFill()`, with one timer waiting for the next crossing). Their container then takes `--c-on-fill`, because a tonal container is about the fill's own tone (1.0–1.6:1).
 - **Breaks:**

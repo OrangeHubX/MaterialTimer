@@ -211,7 +211,14 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
 /* Each group sits in the middle of its half, so the room between a group and the
    digits is about the room between it and the face's edge. --face-gap is the least
    room on the digits' side, when the halves are tight. */
-#face-top { align-self: center; padding-bottom: var(--face-gap); gap: 12px; }
+#face-top { align-self: stretch; padding-bottom: var(--face-gap); gap: 12px; }
+/* The focus dots and the stopwatch indicator belong to the time: they stay
+   --face-gap above it. The rest (chip, small clock, today) centres in the room
+   left above them, between two equal spacers. */
+#face-top::before,
+#face-top::after { content: ''; flex: 1 1 0; }
+#face-top::after { order: 1; }
+#sessions, #sw-pendulum, #sw-ind { order: 2; }
 #face-bottom { align-self: center; padding-top: var(--face-gap); gap: 20px; }
 #face-mid { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 
@@ -459,7 +466,7 @@ body.ps-active .t-over { display: none; }
    an equal negative margin, so layout is unchanged). The mask fades only in that
    margin: the resting glyph is never faded, so nothing pops when the mask goes. */
 .t-layer .d {
-  --roll-fade: 0.22em;
+  --roll-fade: 0.22em; /* ROLL_FADE in digits.js */
   position: relative;
   display: inline-block;
   padding-block: var(--roll-fade);
@@ -476,8 +483,8 @@ body.ps-active .t-over { display: none; }
   right: 0;
   text-align: center;
 }
-.t-layer .d[data-dir="down"] .g[data-prev]::after { top: 100%; }
-.t-layer .d[data-dir="up"] .g[data-prev]::after { bottom: 100%; }
+.t-layer .d[data-dir="down"] .g[data-prev]::after { top: calc(100% + var(--roll-fade)); }
+.t-layer .d[data-dir="up"] .g[data-prev]::after { bottom: calc(100% + var(--roll-fade)); }
 
 .t-layer .t-secs {
   font-size: 0.42em;
