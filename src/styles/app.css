@@ -219,7 +219,14 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
 #face-top::after { content: ''; flex: 1 1 0; }
 #face-top::after { order: 1; }
 #sessions, #sw-pendulum, #sw-ind { order: 2; }
-#face-bottom { align-self: center; padding-top: var(--face-gap); gap: 20px; }
+/* The line under the time (the date, the editing keys) belongs to the time too: it
+   stays --face-gap below it, and the actions centre in the room left below it,
+   between two equal spacers. (With no line this is where align-self: center put
+   them.) */
+#face-bottom { align-self: stretch; padding-top: var(--face-gap); gap: 20px; }
+#face-bottom::before,
+#face-bottom::after { content: ''; flex: 1 1 0; }
+#subline { order: -1; }
 #face-mid { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 
 #face.switching #face-inner {
@@ -262,17 +269,37 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   #face-inner { padding: calc(16px + var(--top-room)) 16px calc(16px + var(--bottom-room)); }
   :root { --face-gap: 24px; }
 
-  /* Phones: the chip, the time and the controls centre as one block in the room
-     between the top bar and the nav bar, with one rhythm: 24px between the groups
-     and the time, 16px inside a group. (Wider screens centre each group in its own
-     half.) Laps and timer cards hang below the block, out of it, so they never move
-     it. */
-  #face-inner { grid-template-rows: auto auto auto; align-content: center; }
+  /* Phones: the face centres as one block in the room between the top bar and the
+     nav bar, in three parts:
+       1. the name and progress (small clock, chip, today);
+       2. the time, with what belongs to it: the indicator above (focus dots,
+          pendulum) and the line below (date, editing keys), --near from the glyphs;
+       3. the actions (presets, duration, controls).
+     Parts are --between apart; items inside a part are 16px apart. (Wider screens
+     centre each group in its own half.) Laps and timer cards hang below the block,
+     out of it, so they never move it. */
+  #face-inner { --near: 16px; --between: 40px; grid-template-rows: auto auto auto; align-content: center; }
   #face-top::before,
-  #face-top::after { display: none; }
-  #face-top { gap: 16px; padding-bottom: 24px; }
-  #face-bottom { gap: 16px; padding-top: 24px; }
-  #face-top:not(:has(> :not([hidden], :empty))) { padding-bottom: 0; }
+  #face-top::after,
+  #face-bottom::before,
+  #face-bottom::after { display: none; }
+  /* (body: the short-screen rules later in the file set other gaps) */
+  body #face-top { gap: 16px; padding-bottom: var(--between); }
+  body #face-bottom { gap: 16px; padding-top: var(--between); }
+  body #dur-row { margin-bottom: 0; }
+  body #face-top:not(:has(> :not([hidden], :empty))) { padding-bottom: 0; }
+  /* An indicator sits --near above the glyphs; when part 1 shows above it, a spacer
+     (between them, in the gaps' flow) makes that room --between. */
+  body #face-top:has(> :is(#sessions, #sw-pendulum, #sw-ind):not([hidden])) { padding-bottom: var(--near); }
+  #face-top:has(> :is(#mini-clock, #mode-chip-slot, #today):not([hidden])):has(> :is(#sessions, #sw-pendulum, #sw-ind):not([hidden]))::after {
+    display: block;
+    flex: none;
+    height: calc(var(--between) - 32px);
+  }
+  /* The line under the time sits --near below the glyphs, and the actions --between
+     below it. */
+  body #face-bottom:has(> #subline:not(:empty)) { padding-top: var(--near); }
+  #face-bottom:has(> #controls:not([hidden])) > #subline:not(:empty) { margin-bottom: calc(var(--between) - 16px); }
   /* (body: these rules come before the general laps rules in the file) */
   body #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 0px; padding-bottom: 0; }
   body #laps { top: calc(100% + 16px); }
@@ -537,6 +564,31 @@ body.ps-active .t-over { display: none; }
 }
 
 #time.clickable { cursor: pointer; border-radius: var(--shape-xl); outline-offset: 8px; }
+
+/* Timer: a faint pencil after the digits says the time can be changed (it replaced
+   the "Tap the time to change it" line). It is drawn by each colour layer, so over
+   the fill it takes the fill's on-colour like the digits. A flex item whose negative
+   end margin cancels its size and gap takes no room, so the digits stay centred. */
+:root { --pencil-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M180-180h44l472-471-44-44-472 471v44Zm-30 60q-13 0-21.5-8.5T120-150v-73q0-12 5-23.5t13-19.5l557-556q8-8 19-12.5t23-4.5q11 0 22 4.5t20 12.5l44 44q9 9 13 20t4 22q0 11-4.5 22.5T823-694L266-138q-8 8-19.5 13t-23.5 5h-73Zm629-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z'/%3E%3C/svg%3E"); }
+:root[data-font="sharp"] { --pencil-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M180-180h44l472-471-44-44-472 471v44Zm-60 60v-128l617-616 128 128-617 616H120Zm659-617-41-41 41 41Zm-105 64-22-22 44 44-22-22Z'/%3E%3C/svg%3E"); }
+#time .t-layer::after {
+  --pencil: clamp(20px, 0.22em, 36px);
+  --pencil-gap: clamp(6px, 0.08em, 16px);
+  content: '';
+  flex: none;
+  align-self: center;
+  width: var(--pencil);
+  height: var(--pencil);
+  margin-inline: var(--pencil-gap) calc(-1 * (var(--pencil) + var(--pencil-gap)));
+  background: currentColor;
+  -webkit-mask: var(--pencil-icon) center / contain no-repeat;
+  mask: var(--pencil-icon) center / contain no-repeat;
+  opacity: 0;
+  transition: opacity var(--spring-fast-effects);
+}
+#time.clickable .t-layer::after { opacity: 0.45; }
+#time.clickable:hover .t-layer::after { opacity: 0.8; }
+body.ps-active #time .t-layer::after { display: none; }
 #time:focus-visible { outline: 3px solid var(--md-sys-color-secondary); }
 
 /* Timer: set the time in place (mouse, pen, keyboard). */
