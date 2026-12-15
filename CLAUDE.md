@@ -11,7 +11,11 @@ A PWA desk clock, Pomodoro timer, countdown and stopwatch. It is built in Materi
   - fills `%APP_CSS%`, `%APP_JS%` and `%APP_VERSION%` into `src/index.html`;
   - writes the service worker's precache list and cache version into `dist/sw.js`.
 - The version comes from `package.json` (`2.0.0` → `v2.0`), injected as `__APP_VERSION__`.
-- Colour schemes are generated at build time by `scripts/schemes.mjs`. They use the M3 2025 colour spec with the tonal-spot variant, one light and one dark scheme per preset seed, injected as `__SCHEMES__`, so no colour library ships. Don't switch to the `expressive` scheme *variant*: it rotates hue, and a green seed comes out red.
+- Colour schemes are generated at build time by `scripts/schemes.mjs`. They use the M3 2025 colour spec with the tonal-spot variant, and are injected as `__SCHEMES__` (`{ names, schemes, night }`), so no colour library ships.
+  - There is one light and one dark scheme per warm preset seed, plus a night scheme (dark Honey).
+  - Don't switch to the `expressive` scheme *variant*: it rotates hue, and a green seed comes out red.
+  - Each scheme adds `--app-break-container` / `--app-on-break-container` for the break fill. In light schemes these are the 2025 tertiary-container pair. In dark schemes they are tones 30/90 of the same tertiary palette, because the 2025 dark tertiary-container is a light tone that would flood the screen.
+- **The build fails on low contrast.** `checkContrast` tests every foreground/background pair in `PAIRS` and `NIGHT_PAIRS`, in every scheme. If you draw a colour on a new background, add the pair there.
 - Pages deploys `dist/` on push to `main`.
 
 ## Layout of src/
@@ -22,9 +26,13 @@ A PWA desk clock, Pomodoro timer, countdown and stopwatch. It is built in Materi
 | `main.js` | All UI: material factories, rendering, ticking, alarm, dialogs, settings, full screen, power save, wake lock, shortcuts, PiP wiring |
 | `engine.js` | Timer state. **Timestamp-based** (`endAt`, `swStartAt`): the display is derived from `Date.now()`, never decremented per tick |
 | `pendulum.js` | Stopwatch pendulum. **Frozen design**: the user asked to keep it exactly as in v1.5. Only its colours come from tokens |
+| `url.js` | Bookmarkable state: parses `?mode= / ?t= / name / focus / short / long / sessions`, and keeps the address bar current with `replaceState`. Links never auto-start |
+| `sound.js` | Alarm sounds: Web Audio chime, marimba and beep, plus the Classic mp3. A whole 60 s ring is scheduled on the audio clock up front. `unlock()` runs on the first gesture |
+| `favicon.js` | Live tab icon: a canvas ring with the minutes left, redrawn only when it changes |
+| `analog.js` | Analog face: `materialShapePath('cookie12Sided')` dial, hands turned by the shortest way |
 | `pip.js` | Document Picture-in-Picture (moves `#face` into the PiP window), plus a canvas → video PiP fallback with Media Session controls |
 | `theme.js` | Applies the scheme, light/dark/system, and font style to the page and to the PiP document |
-| `settings.js` | localStorage settings. v1.x keys (`seed`, `theme`, `showPendulum`, `showPendulumIdle`, `psEnabled`, `psMinutes`) are read unchanged |
+| `settings.js` | localStorage settings, with types (`BOOL`, `NUM` with ranges, `JSON_KEYS`). v1.x keys (`seed`, `theme`, `showPendulum`, `showPendulumIdle`, `psEnabled`, `psMinutes`) are read unchanged. Old seeds map to the nearest warm preset (`SEED_MIGRATION`) |
 | `icons.js` | Material Symbols SVGs (rounded + sharp) as an in-page `<symbol>` sprite; `icon(name)` returns `<svg><use href="#i-name">`. The outer viewBox must start at 0 (`0 0 24 24`), or the symbol renders out of view |
 | `styles/app.css` | Layout, M3 Expressive spring tokens (copied from material's motion tokens), states (`fs`, `cv`, `ps-active`, `pip`) |
 
@@ -32,6 +40,8 @@ A PWA desk clock, Pomodoro timer, countdown and stopwatch. It is built in Materi
 
 - **Use material's factories (`createButton` …), not its `<m-*>` web components.** The web components use shadow DOM with constructed stylesheets, which can't be shared with the Document PiP window. Factories render light DOM styled by global `.mtrl-*` CSS, which is copied into that window.
 - Compact window (< 600px): top bar with a connected button group, bottom sheets, and **always the full-screen fill** for progress. ≥ 600px: navigation rail, side sheet and dialogs, and the Fill or Wavy bar setting.
+- **Colour on colour:** every foreground uses the `on-*` role of the surface under it. Over the progress fill, `#time` and `#subline` are painted with a hard-stop gradient (`background-clip: text`): `--c-above` above the fill's edge, `--c-on-fill` below it. `--split` is set by `splitOverFill()` and transitions with the fill (`@property`).
+- **Phases:** `#face[data-phase=focus|short|long]`. Breaks remap the primary roles to tertiary inside the face. The wavy bar draws on canvas and only re-reads colours when a `data-theme` attribute changes: `theme.js` sets one on `<html>`, `render()` one on the bar.
 - Timers run on the PiP window's `setTimeout` while it is open, because the opener tab may be hidden and throttled. Countdown completion also has its own single `setTimeout`, outside the tick chain.
 - Adding an icon: add its name to the list in `src/icons.js`, in both the rounded and the sharp imports, and to the two maps.
 - Fonts: `public/fonts/allo-{round,sharp}-{latin,cyrillic}.woff2` are generated by `scripts/subset-font.py` and committed. `ROND` is pinned to 100 or 0; `wght` and `opsz` stay variable.

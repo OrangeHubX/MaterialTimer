@@ -13,6 +13,9 @@
   --c-primary: var(--mtrl-sys-color-primary);
   --c-primary-container: var(--mtrl-sys-color-primary-container);
   --c-on-primary-container: var(--mtrl-sys-color-on-primary-container);
+  --c-page: var(--mtrl-sys-color-surface-container);
+  /* Digits: on-surface, dimmed to on-surface-variant by night light. */
+  --c-digits: var(--c-on-surface);
 
   --shape-xl: 28px;
   --shape-xl-inc: 32px;
@@ -33,6 +36,16 @@
   --app-font: "Allo Sharp", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+:root[data-night] { --c-digits: var(--c-on-surface-variant); }
+
+/* Where the fill's top edge crosses the digits (set from JS). Registered so it can
+   transition in step with the fill's height. */
+@property --split {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 100000px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root { --mtrl-progress-wave-speed: 0; }
 }
@@ -48,7 +61,7 @@ html, body {
 
 body {
   font-family: var(--app-font);
-  background: var(--c-surface);
+  background: var(--c-page);
   color: var(--c-on-surface);
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
@@ -87,7 +100,7 @@ body:not(.ready) #face-inner { opacity: 0; }
   z-index: 3;
   overflow-y: auto;
   scrollbar-width: none;
-  background: var(--c-surface);
+  background: var(--c-page);
 }
 
 #rail .mtrl-navigation-rail {
@@ -127,9 +140,39 @@ body:not(.ready) #face-inner { opacity: 0; }
   overflow: hidden;
   container-type: size;
   border-radius: var(--shape-xl-inc);
-  background: var(--mtrl-sys-color-surface-container-low);
+  background: var(--c-surface);
   transition: border-radius var(--spring-default-spatial), background-color var(--spring-slow-effects);
+  /* Phase roles: Focus (and the timer) on primary, breaks on tertiary. */
+  --c-accent: var(--c-primary);
+  --c-fill: var(--c-primary-container);
+  --c-on-fill: var(--c-on-primary-container);
+  --c-track: var(--mtrl-sys-color-secondary-container);
 }
+
+#face[data-phase="short"],
+#face[data-phase="long"] {
+  --c-accent: var(--mtrl-sys-color-tertiary);
+  --c-fill: var(--app-break-container);
+  --c-on-fill: var(--app-on-break-container);
+  --c-track: var(--app-break-container);
+}
+
+/* On a break the face's buttons and chip move to the tertiary roles too. */
+#face[data-phase="short"] #face-inner,
+#face[data-phase="long"] #face-inner {
+  --mtrl-sys-color-primary: var(--mtrl-sys-color-tertiary);
+  --mtrl-sys-color-on-primary: var(--mtrl-sys-color-on-tertiary);
+}
+
+/* The wavy bar takes its colours from the system roles: point them at the phase. */
+#face .wave-bar {
+  --mtrl-sys-color-primary: var(--c-accent);
+  --mtrl-sys-color-secondary-container: var(--c-track);
+}
+
+#face.snap #progress-fill,
+#face.snap #time,
+#face.snap #subline { transition: none !important; }
 
 #face-inner {
   position: relative;
@@ -148,6 +191,7 @@ body:not(.ready) #face-inner { opacity: 0; }
 }
 
 @media (max-width: 599.98px) {
+  :root { --c-page: var(--c-surface); }
   #app { grid-template-columns: minmax(0, 1fr); }
   #rail { display: none; }
   #top-bar {
@@ -180,7 +224,14 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
 
 /* ------------------------------------------------------------- the face */
 
-#mode-chip-slot { margin-bottom: 16px; }
+#mode-chip-slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.link-btn.mtrl-icon-button { color: var(--c-on-surface-variant); }
 
 .mode-chip.mtrl-chip { pointer-events: none; }
 .mode-chip.editable.mtrl-chip { pointer-events: auto; cursor: pointer; }
@@ -191,7 +242,7 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
   height: 8px;
   margin: 4px;
   border-radius: 50%;
-  background: var(--c-primary);
+  background: var(--c-accent);
 }
 
 #face.running .mode-dot { animation: pulse-dot 1.8s ease-in-out infinite; }
@@ -206,8 +257,18 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
   align-items: center;
   gap: 8px;
   height: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
+
+#today {
+  min-height: 1.4em;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--c-on-surface-variant);
+}
+
+#today:empty { visibility: hidden; }
 
 .sdot {
   width: 12px;
@@ -217,8 +278,8 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
   transition: width var(--spring-fast-spatial), background-color var(--spring-default-effects);
 }
 
-.sdot.done { background: var(--c-primary); }
-.sdot.current { width: 32px; background: var(--c-primary); }
+.sdot.done { background: var(--c-accent); }
+.sdot.current { width: 32px; background: var(--c-accent); }
 
 /* Stopwatch pendulum: v1.5 design, colours from the theme. */
 #sw-pendulum {
@@ -254,8 +315,9 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--c-on-surface);
+  color: var(--c-digits);
   transition: font-size var(--spring-default-spatial), color var(--spring-slow-effects), transform var(--spring-fast-spatial);
+  --c-above: var(--c-digits);
 }
 
 #time.long { font-size: clamp(48px, min(16cqw, 26cqh), 320px); }
@@ -291,6 +353,76 @@ body[data-app-mode="clock"] #time { font-size: clamp(64px, min(24cqw, 36cqh), 48
 }
 
 #subline:empty { visibility: hidden; }
+#subline { --c-above: var(--c-on-surface-variant); }
+
+/* Colour on colour: over the fill, text takes the fill's on-colour. */
+body:not(.ps-active) #face.use-fill #time,
+body:not(.ps-active) #face.use-fill #subline {
+  color: transparent;
+  background-image: linear-gradient(to bottom, var(--c-above) var(--split), var(--c-on-fill) var(--split));
+  -webkit-background-clip: text;
+  background-clip: text;
+  transition: --split 1.05s linear, font-size var(--spring-default-spatial), transform var(--spring-fast-spatial);
+}
+
+/* Analog face */
+#analog-slot {
+  width: min(70cqw, 62cqh);
+  aspect-ratio: 1;
+  max-width: 560px;
+}
+
+#face.analog-on #time { display: none; }
+#face.analog-on #subline { margin-top: 20px; }
+
+.analog { display: block; width: 100%; height: 100%; overflow: visible; }
+.analog .a-dial { fill: var(--mtrl-sys-color-surface-container-high); }
+.analog .a-mark { fill: var(--mtrl-sys-color-outline-variant); }
+.analog .a-hand {
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  transition: transform var(--spring-fast-spatial);
+}
+.analog .a-hour { stroke: var(--c-primary); stroke-width: 10; }
+.analog .a-min { stroke: var(--c-digits); stroke-width: 6; }
+.analog .a-sec { stroke: var(--mtrl-sys-color-tertiary); stroke-width: 2.5; }
+.analog .a-hub { fill: var(--c-primary); }
+
+body.fs #analog-slot { width: min(78cqw, 72cqh); max-width: none; }
+body.pip #analog-slot { width: min(70cqw, 70cqh); }
+body.ps-active .analog .a-dial { fill: #000; }
+body.ps-active .analog .a-mark { fill: #222; }
+body.ps-active .analog .a-hand,
+body.ps-active .analog .a-hub { stroke: #5c5c5c; fill: #5c5c5c; }
+body.ps-active #analog-slot { transform: scale(0.85); }
+
+/* Quick timers */
+#presets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: min(640px, 92cqw);
+  margin-top: 20px;
+}
+
+@media (max-width: 599.98px) {
+  #presets {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    max-width: 100cqw;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-inline: 16px;
+    margin-inline: -24px;
+    mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  }
+  #presets .preset-chip { flex: none; }
+}
+
+body.pip #presets,
+body.fs:not(.cv) #presets { display: none; }
 #subline.hint { font-size: 14px; letter-spacing: 0.01em; }
 
 #wave-slot {
@@ -333,7 +465,7 @@ body[data-app-mode="clock"] #time { font-size: clamp(64px, min(24cqw, 36cqh), 48
   inset: auto 0 0 0;
   height: 0;
   z-index: 0;
-  background: var(--c-primary-container);
+  background: var(--c-fill);
   border-radius: var(--shape-xl-inc) var(--shape-xl-inc) 0 0;
   transition: height 1.05s linear, background-color var(--spring-slow-effects);
 }
@@ -416,7 +548,7 @@ body.ps-active { cursor: none; }
   justify-content: center;
   gap: 20px;
   border-radius: var(--shape-xl-inc);
-  background: var(--mtrl-sys-color-surface-container-low);
+  background: var(--c-surface);
   color: var(--c-on-surface-variant);
   font-size: 18px;
   font-weight: 500;
@@ -444,8 +576,10 @@ body.pip #time.long { font-size: clamp(32px, min(17cqw, 28cqh), 300px); }
 body.pip[data-app-mode="clock"] #time,
 body.pip #face[data-app-mode="clock"] #time { font-size: clamp(40px, min(26cqw, 44cqh), 480px); }
 @container (max-height: 300px) {
-  #mode-chip-slot, #sessions { display: none; }
+  #mode-chip-slot, #sessions, #today { display: none; }
 }
+body.pip #today { display: none; }
+body.pip .link-btn { display: none; }
 
 /* ---------------------------------------------------------------- settings */
 
@@ -505,7 +639,14 @@ body.pip #face[data-app-mode="clock"] #time { font-size: clamp(40px, min(26cqw, 
   padding: 8px 0;
 }
 
-.settings__block .mtrl-button-group { width: 100%; }
+.settings__block .mtrl-button-group {
+  width: 100%;
+  min-width: 0;
+  /* Four choices must fit a 380px side sheet or a phone. */
+  --mtrl-button-group-item-padding: 8px;
+}
+
+.settings__block .mtrl-button-group > .mtrl-button { min-width: 0; }
 
 .settings__switch.mtrl-switch { min-height: 56px; padding-block: 4px; }
 
@@ -610,11 +751,34 @@ body.pip #face[data-app-mode="clock"] #time { font-size: clamp(40px, min(26cqw, 
 @media (max-height: 560px) {
   .keypad { gap: 8px; }
   .keypad__display { font-size: 32px; }
-  @media not ((hover: hover) and (pointer: fine)) {
   .keypad__hint { display: none; }
 }
 
-.keypad__hint { display: none; }
+/* ---------------------------------------------------------------- shortcuts */
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 16px;
+  align-items: center;
+  margin: 0;
+}
+
+.shortcuts dt { display: flex; gap: 4px; justify-content: flex-end; }
+.shortcuts dd { margin: 0; color: var(--c-on-surface-variant); font-size: 14px; }
+
+.shortcuts kbd {
+  min-width: 28px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--mtrl-sys-color-secondary-container);
+  color: var(--mtrl-sys-color-on-secondary-container);
+  font: 600 13px/1.4 var(--app-font);
+  text-align: center;
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .settings__keys { display: none; }
 }
 
 /* ------------------------------------------------------------- short screens */
@@ -633,8 +797,14 @@ body.pip #face[data-app-mode="clock"] #time { font-size: clamp(40px, min(26cqw, 
   #face-inner { padding-top: 64px; }
 }
 
+@media (max-height: 560px) {
+  #presets { margin-top: 8px; }
+  #today { margin-bottom: 4px; }
+}
+
 @media (max-height: 440px) {
   #rail { padding-block: 8px; gap: 8px; }
+  #today { display: none; }
   #time { font-size: clamp(44px, min(18cqw, 24cqh), 420px); }
   #mode-chip-slot { display: none; }
   #dur-row { margin-top: 4px; }

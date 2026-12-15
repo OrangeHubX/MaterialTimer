@@ -2,12 +2,36 @@
 
 A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in Material 3 Expressive.
 
-- **Four modes:** Clock (12/24-hour, optional seconds and date), Focus (Pomodoro, 4 sessions with short and long breaks), Timer (any duration, renameable) and Stopwatch (with the pendulum).
+- **Four modes:** Clock (digital or analog, 12/24-hour, optional seconds and date), Focus (Pomodoro with your own focus, break and cycle lengths, optional auto-start, an intention on the chip and a count of today's sessions), Timer (one-tap presets, your last three timers, any duration, renameable) and Stopwatch (with the pendulum).
+- **Bookmarkable:** the address bar always describes what is on screen, so a bookmark opens the same mode and timer. Links never start a timer by themselves, because browsers block sound until you interact. Examples:
+  - `?mode=clock`, `?mode=stopwatch`
+  - `?mode=focus&focus=50&short=10&long=20&sessions=4`
+  - `?t=10m&name=Tea` (also `90s`, `1h30m`, `1:30`)
+
+  The installed app has shortcuts for Focus, a 5-minute timer, Clock and Stopwatch.
+- **Live tab icon:** a ring with the minutes left, so a pinned or background tab still shows the timer. Safari may keep the static icon.
+- **Gentle alarm:** Chime, Marimba and Soft beep are synthesised in the page. Classic is the original mp3. You can set the volume and fade in, and the alarm stops by itself after a minute.
+- **Warm colours:** six presets (Clay, Sage, Honey, Rose, Lavender, Sea) generated with the M3 2025 colour spec (tonal spot). Breaks use the tertiary colours. Text over the progress fill switches to the fill's on-colour at the fill's edge. The build checks every colour pair the app draws for WCAG contrast and fails if one falls short.
+- **Night light:** between two hours you choose, a dim, warm dark theme.
 - **Desk and monitor use:** full screen hides the controls after a few seconds, Power save blacks out an OLED screen, and Keep screen awake holds a Wake Lock.
 - **Picture-in-picture:** in Chrome and Edge on desktop, the live timer and its buttons move into an always-on-top window. In browsers that only support video picture-in-picture, a drawn copy of the face is shown, with play, pause and skip from the media controls.
 - **Progress:** phones always use the rising full-screen fill. Wider windows can switch to a slowly moving wavy progress bar in Settings.
 - **Type:** [Allo](https://allo.joshpuckett.me) by Josh Puckett, with a Rounded or Sharp style in Settings. Icons switch style with it.
-- Installable PWA that works offline. Keyboard shortcuts: Space starts and pauses, R resets, F toggles full screen, P toggles picture-in-picture.
+- **Keyboard:**
+
+  | Key | Action |
+  |---|---|
+  | Space | Start or pause |
+  | R | Reset |
+  | N | Skip |
+  | ↑ / ↓ | Focus length |
+  | T | Set a timer |
+  | 1–4 | Modes |
+  | F | Full screen |
+  | P | Picture-in-picture |
+  | C | Copy link |
+  | ? | All shortcuts |
+- Installable PWA that works offline.
 
 ## Development
 
