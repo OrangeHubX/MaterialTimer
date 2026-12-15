@@ -789,6 +789,69 @@ body.pip #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 0px; paddi
 .lap__tag--slow { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 body.pip #laps { display: none; }
 
+/* Several timers (main.js renderCards): a row of cards under the controls, in the
+   group's flow; it scrolls sideways when it doesn't fit. A card is 56px tall: the 44px
+   ring and 6px around it, so its corners are 22 + 6 = 28px (concentric). */
+#timer-cards {
+  display: flex;
+  gap: 8px;
+  max-width: min(100%, 92cqw);
+  padding: 4px;
+  margin: -4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x;
+}
+#timer-cards[hidden] { display: none; }
+body.pip #timer-cards { display: none; }
+/* No cards in PiP, so no adding there; hidden but keeping its room, so play stays centred. */
+body.pip .add-timer { visibility: hidden; }
+.tcard {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px 6px 6px;
+  border-radius: 28px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--c-on-surface);
+  scroll-snap-align: center;
+  touch-action: pan-x;
+  transition: background-color var(--spring-fast-effects), color var(--spring-fast-effects);
+}
+.tcard.active { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.tcard__dial { position: relative; flex: none; width: 44px; height: 44px; }
+.tcard__ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+.tcard__track { fill: none; stroke: var(--md-sys-color-surface-container-highest); stroke-width: 3; }
+.tcard.active .tcard__track { stroke: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 16%, transparent); }
+.tcard__prog { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset 250ms linear; }
+.tcard__play { position: absolute; left: 2px; top: 2px; }
+.tcard.active .tcard__play { --md-sys-color-on-surface-variant: var(--md-sys-color-on-secondary-container); }
+.tcard__main {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  min-width: 64px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tcard__main:focus-visible { outline: 2px solid var(--md-sys-color-secondary); outline-offset: 2px; }
+.tcard__name {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px/16px var(--app-font);
+  letter-spacing: 0.04em;
+  color: var(--c-on-surface-variant);
+}
+.tcard.active .tcard__name { color: inherit; }
+.tcard__time { font: 500 16px/24px var(--app-font); font-variant-numeric: tabular-nums; }
+.tcard__close { flex: none; }
+.tcard.active .tcard__close { --md-sys-color-on-surface-variant: var(--md-sys-color-on-secondary-container); }
+
 /* A little more room between the duration and the controls. A margin on #dur-row
    (not on #controls), so it goes away with the row and the gap under the time stays
    --face-gap in every mode. */

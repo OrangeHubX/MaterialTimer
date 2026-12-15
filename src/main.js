@@ -71,6 +71,7 @@ const els = {
   chipSlot: $('mode-chip-slot'),
   sessions: $('sessions'),
   laps: $('laps'),
+  timerCards: $('timer-cards'),
   today: $('today'),
   analogSlot: $('analog-slot'),
   presets: $('presets'),
@@ -138,15 +139,18 @@ function presetChip(label, ariaLabel, onClick, iconName) {
 function buildPresets() {
   const recents = (settings.recentTimers || []).filter((r) => r && r.s > 0);
   els.presets.replaceChildren(
-    ...PRESET_SECONDS.map((sec) => presetChip(`${sec / 60} min`, `Start a ${sec / 60} minute timer`, () => quickStart(sec, 'Custom Timer'))),
+    ...PRESET_SECONDS.map((sec) => presetChip(`${sec / 60} min`, `Start a ${sec / 60} minute timer`, () => quickStart(sec, plainName()))),
     ...recents.map((r) => {
       const named = r.name && r.name !== 'Custom Timer';
       const label = named ? `${r.name} · ${durationLabel(r.s)}` : durationLabel(r.s);
-      return presetChip(label, `Start ${label} again`, () => quickStart(r.s, r.name || 'Custom Timer'), 'replay');
+      return presetChip(label, `Start ${label} again`, () => quickStart(r.s, named ? r.name : plainName()), 'replay');
     }),
     presetChip('Custom…', 'Set a custom time', () => openTimeEntry(), 'edit'),
   );
 }
+
+/** A preset without a name: back to "Custom Timer", but with several timers each keeps its own. */
+const plainName = () => (state.timers.length ? state.customName : 'Custom Timer');
 
 function quickStart(secs, name) {
   if (state.running) engine.pause();
@@ -189,12 +193,22 @@ function renderToday() {
   els.today.textContent = n ? `Today: ${n} ${n === 1 ? 'session' : 'sessions'} · ${time}` : '';
 }
 
-/** Tells the history what runs now (Focus phases, the timer, the stopwatch; not breaks). */
+/**
+ * Tells the history what runs now (Focus phases, timers, the stopwatch; not breaks).
+ * Timers running side by side count once, as time with a timer running.
+ */
 function trackHistory() {
   const m = state.mode;
-  const kind = !state.running ? null : m === 'pomodoro' ? (state.isBreak ? null : 'focus') : m === 'custom' ? 'timer' : m === 'stopwatch' ? 'stopwatch' : null;
+  if (m === 'custom') {
+    const others = engine.otherTimers().filter((t) => t.running);
+    if (!state.running && !others.length) return hist.track(null);
+    const label = state.running ? state.customName : others[0].name;
+    const until = Math.max(state.running ? state.endAt : 0, ...others.map((t) => t.endAt));
+    return hist.track('timer', { label, until });
+  }
+  const kind = !state.running ? null : m === 'pomodoro' ? (state.isBreak ? null : 'focus') : m === 'stopwatch' ? 'stopwatch' : null;
   const intent = kind === 'focus' ? settings.intention || '' : '';
-  hist.track(kind, { label: kind === 'timer' ? state.customName : intent, intent, until: kind === 'focus' || kind === 'timer' ? state.endAt : Infinity });
+  hist.track(kind, { label: intent, intent, until: kind === 'focus' ? state.endAt : Infinity });
 }
 
 // Stopwatch indicator: the pendulum, or one of the others (indicators.js).
@@ -230,8 +244,11 @@ const playBtn = iconButton('play_arrow-fill', 'Start', { variant: 'filled', size
 const skipBtn = iconButton('skip_next-fill', 'Skip to next phase', { variant: 'tonal', size: 'medium', class: 'ctl-side' });
 // Stopwatch: Lap takes the skip button's place (enabled while running).
 const lapBtn = iconButton('flag', 'Lap', { variant: 'tonal', size: 'medium', class: 'ctl-side', title: 'Lap (L)' });
-els.controls.append(resetBtn, playBtn, skipBtn, lapBtn);
+// Timer: Add timer takes it (several timers; up to engine.MAX_TIMERS).
+const addTimerBtn = iconButton('add', 'Add a timer', { variant: 'tonal', size: 'medium', class: 'ctl-side add-timer', title: 'Add a timer (A)' });
+els.controls.append(resetBtn, playBtn, skipBtn, lapBtn, addTimerBtn);
 lapBtn.addEventListener('click', () => doLap());
+addTimerBtn.addEventListener('click', () => doAddTimer());
 
 const decBtn = iconButton('remove', 'Shorter focus', { variant: 'tonal', size: 'small' });
 const incBtn = iconButton('add', 'Longer focus', { variant: 'tonal', size: 'small' });
@@ -687,10 +704,15 @@ function render() {
   // in Stopwatch, Lap takes it.
   skipBtn.style.visibility = mode === 'pomodoro' ? '' : 'hidden';
   skipBtn.tabIndex = mode === 'pomodoro' ? 0 : -1;
-  skipBtn.hidden = mode === 'stopwatch';
+  skipBtn.hidden = mode === 'stopwatch' || mode === 'custom';
   lapBtn.hidden = mode !== 'stopwatch';
   lapBtn.disabled = !state.running;
+  addTimerBtn.hidden = mode !== 'custom';
+  addTimerBtn.disabled = state.timers.length >= engine.MAX_TIMERS;
   renderLaps();
+  renderCards();
+  scheduleBackground();
+  saveTimers();
   const editable = mode === 'custom' && !state.running;
   els.time.classList.toggle('clickable', editable);
   els.time.tabIndex = editable ? 0 : -1;
@@ -893,6 +915,239 @@ function doLap() {
   if (!engine.lap()) return;
   haptic('tap');
   renderLaps(true);
+}
+
+// ---------------------------------------------------------------------------
+// Several timers. One timer until Add timer is pressed; then a row of cards under
+// the controls, one per timer: tap a card to put it on the face, its ring button
+// starts or pauses it where it is, × (or a swipe up) removes it. Each runs on its
+// own; when one on a card ends, it takes the face and rings there. The list is kept
+// in localStorage (mtTimers), so running timers carry on after a reload.
+// ---------------------------------------------------------------------------
+
+const TIMERS_KEY = 'mtTimers';
+let savedTimers = '';
+function saveTimers() {
+  if (state.mode !== 'custom') return;
+  const json = JSON.stringify(engine.timersData());
+  if (json === savedTimers) return;
+  savedTimers = json;
+  try {
+    localStorage.setItem(TIMERS_KEY, json);
+  } catch {}
+}
+
+function nextTimerName() {
+  const names = new Set([state.customName, ...state.timers.map((t) => t.name)]);
+  let n = Math.max(2, state.timers.length + 1);
+  while (names.has(`Timer ${n}`)) n++;
+  return `Timer ${n}`;
+}
+
+function afterTimerSwap() {
+  digits.reset(); // a different timer: its time appears, it doesn't roll
+  springFill();
+  scheduleCompletion();
+  render();
+}
+
+function doAddTimer() {
+  if (state.mode !== 'custom' || alarmOpen) return;
+  if (timeEdit.open) closeTimeEdit();
+  if (!engine.addTimer(nextTimerName(), state.customDur || 300)) return;
+  haptic('confirm');
+  afterTimerSwap();
+  requestAnimationFrame(() => els.timerCards.querySelector('.tcard.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }));
+  setTimeout(openTimeEntry, 150); // a new timer: set its time
+}
+
+function showTimer(id) {
+  if (id === state.activeId || alarmOpen) return;
+  if (timeEdit.open) closeTimeEdit();
+  haptic('tap');
+  engine.activateTimer(id);
+  afterTimerSwap();
+}
+
+function toggleCardTimer(id) {
+  if (id === state.activeId) return toggleRun();
+  haptic('tap');
+  engine.toggleTimer(id);
+  if (engine.otherTimers().some((t) => t.running)) askNotificationPermission();
+  render();
+}
+
+function removeCardTimer(id) {
+  const t = state.timers.find((x) => x.id === id);
+  if (!t || (alarmOpen && id === state.activeId)) return;
+  const name = id === state.activeId ? state.customName : t.name;
+  const before = engine.timersData();
+  if (timeEdit.open) closeTimeEdit();
+  haptic('tap');
+  engine.removeTimer(id);
+  afterTimerSwap();
+  snack(`Removed ${name}`, {
+    action: 'Undo',
+    duration: 6000,
+    onAction: () => {
+      if (state.mode !== 'custom') return;
+      engine.loadTimers(before, { resume: true });
+      afterTimerSwap();
+    },
+  });
+}
+
+// Card timers that run out: one setTimeout each, straight to its end.
+let bgTimeouts = [];
+let bgKey = '';
+function scheduleBackground() {
+  const running = state.mode === 'custom' && !alarmOpen ? engine.otherTimers().filter((t) => t.running) : [];
+  const key = running.map((t) => `${t.id}:${t.endAt}`).join();
+  if (key === bgKey) return;
+  bgKey = key;
+  bgTimeouts.forEach(clearTimeout);
+  const now = Date.now();
+  bgTimeouts = running.map((t) => setTimeout(() => cardTimerDone(t.id), Math.max(0, t.endAt - now)));
+}
+
+function cardTimerDone(id) {
+  bgKey = '';
+  const t = state.timers.find((x) => x.id === id);
+  if (!t || !t.running || state.mode !== 'custom' || alarmOpen || id === state.activeId) return scheduleBackground();
+  if (Date.now() < t.endAt - 20) return scheduleBackground();
+  if (timeEdit.open) closeTimeEdit();
+  engine.activateTimer(id); // the one that ended takes the face; the face's goes to its card
+  digits.reset();
+  springFill();
+  complete();
+}
+
+// ---- the cards
+
+const RING_R = 19;
+const RING_C = 2 * Math.PI * RING_R;
+const cardEls = new Map(); // id → { card, name, time, prog, play, last }
+let cardIds = '';
+let cardTicker = null;
+
+function buildCard(id) {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const ring = document.createElementNS(svgNS, 'svg');
+  ring.setAttribute('viewBox', '0 0 44 44');
+  ring.setAttribute('class', 'tcard__ring');
+  ring.setAttribute('aria-hidden', 'true');
+  const track = document.createElementNS(svgNS, 'circle');
+  const prog = document.createElementNS(svgNS, 'circle');
+  for (const c of [track, prog]) {
+    c.setAttribute('cx', 22);
+    c.setAttribute('cy', 22);
+    c.setAttribute('r', RING_R);
+  }
+  track.setAttribute('class', 'tcard__track');
+  prog.setAttribute('class', 'tcard__prog');
+  prog.setAttribute('stroke-dasharray', RING_C.toFixed(2));
+  ring.append(track, prog);
+  const play = iconButton('play_arrow-fill', 'Start', { size: 'small', class: 'tcard__play' });
+  play.addEventListener('click', () => toggleCardTimer(id));
+  const name = h('span', { class: 'tcard__name' });
+  const time = h('span', { class: 'tcard__time' });
+  const main = h('button', { type: 'button', class: 'tcard__main' }, name, time);
+  main.addEventListener('click', () => showTimer(id));
+  const close = iconButton('close', 'Remove', { size: 'extra-small', class: 'tcard__close' });
+  close.addEventListener('click', () => removeCardTimer(id));
+  const card = h('div', { class: 'tcard', role: 'listitem', 'data-id': id }, h('span', { class: 'tcard__dial' }, ring, play), main, close);
+  swipeToRemove(card, id);
+  return { card, name, time, prog, play, main, last: '' };
+}
+
+/** A card dragged up past a threshold is removed (touch); it springs back otherwise. */
+function swipeToRemove(card, id) {
+  let start = null;
+  card.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+  });
+  card.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = Math.min(0, e.clientY - start.y);
+    if (!start.on && Math.abs(e.clientX - start.x) > 10) return (start = null); // the row scrolls
+    if (!start.on && dy < -8) {
+      start.on = true;
+      card.setPointerCapture(e.pointerId);
+    }
+    if (start.on) {
+      card.style.transform = `translateY(${dy}px)`;
+      card.style.opacity = String(Math.max(0.2, 1 + dy / 120));
+    }
+  });
+  const end = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = e.clientY - start.y;
+    const was = start.on;
+    start = null;
+    if (!was) return;
+    if (dy < -56) {
+      card.style.transform = '';
+      card.style.opacity = '';
+      removeCardTimer(id);
+      return;
+    }
+    card.animate([{ transform: card.style.transform, opacity: card.style.opacity }, { transform: 'none', opacity: 1 }], SPRING.fastSpatial);
+    card.style.transform = '';
+    card.style.opacity = '';
+  };
+  card.addEventListener('pointerup', end);
+  card.addEventListener('pointercancel', end);
+}
+
+function renderCards() {
+  const show = state.mode === 'custom' && state.timers.length > 1;
+  els.timerCards.hidden = !show;
+  if (!show) {
+    clearInterval(cardTicker);
+    cardTicker = null;
+    return;
+  }
+  const ids = state.timers.map((t) => t.id).join();
+  if (ids !== cardIds) {
+    cardIds = ids;
+    const keep = new Map();
+    for (const t of state.timers) keep.set(t.id, cardEls.get(t.id) || buildCard(t.id));
+    const added = [...keep.keys()].filter((id) => !cardEls.has(id));
+    cardEls.clear();
+    keep.forEach((v, k) => cardEls.set(k, v));
+    els.timerCards.replaceChildren(...[...keep.values()].map((c) => c.card));
+    if (!reducedMotion()) for (const id of added) keep.get(id).card.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], SPRING.fastSpatial);
+  }
+  updateCards();
+  const anyRunning = state.running || engine.otherTimers().some((t) => t.running);
+  if (anyRunning && !cardTicker) cardTicker = setInterval(updateCards, 250);
+  else if (!anyRunning && cardTicker) {
+    clearInterval(cardTicker);
+    cardTicker = null;
+  }
+}
+
+function updateCards(now = Date.now()) {
+  for (const t of state.timers) {
+    const c = cardEls.get(t.id);
+    if (!c) continue;
+    const v = engine.timerView(t, now);
+    const ended = !v.running && v.left === 0;
+    const key = `${v.name}|${v.left}|${v.running}|${v.active}|${v.dur}`;
+    if (key === c.last) continue;
+    c.last = key;
+    c.card.classList.toggle('active', v.active);
+    c.card.classList.toggle('running', v.running);
+    c.name.textContent = v.name;
+    c.time.textContent = engine.fmt(v.left);
+    const p = v.dur > 0 ? 1 - v.left / v.dur : 0;
+    c.prog.setAttribute('stroke-dashoffset', (RING_C * (1 - p)).toFixed(2));
+    c.play.setIcon(v.running ? 'pause-fill' : ended ? 'replay' : 'play_arrow-fill');
+    c.play.setLabel(`${v.running ? 'Pause' : 'Start'} ${v.name}`);
+    c.main.setAttribute('aria-label', `${v.name}, ${engine.fmt(v.left)} left${v.running ? ', running' : ''}${v.active ? ', on the face' : ', show on the face'}`);
+    c.main.setAttribute('aria-current', v.active ? 'true' : 'false');
+  }
 }
 
 function doSkip() {
@@ -1575,7 +1830,7 @@ fidget(analog.element, () => analog.element);
 // stretches. A switch goes through trySwitchMode, so a running or set timer asks first.
 // ---------------------------------------------------------------------------
 
-const SWIPE_SKIP = '.a-grab, #presets, input, .t-edit, button, m3e-icon-button, m3e-button, m3e-assist-chip, m3e-suggestion-chip, a';
+const SWIPE_SKIP = '.a-grab, #presets, #timer-cards, input, .t-edit, button, m3e-icon-button, m3e-button, m3e-assist-chip, m3e-suggestion-chip, a';
 
 function swipeModes() {
   const face = els.face;
@@ -2310,6 +2565,7 @@ const SHORTCUTS = [
   ['R', 'Reset'],
   ['N', 'Skip to the next phase (Focus)'],
   ['L', 'Lap (Stopwatch)'],
+  ['A', 'Add a timer (Timer)'],
   ['↑ ↓', 'Focus length ± 5 min'],
   ['T', 'Set a timer'],
   ['1 2 3 4', 'Clock, Focus, Timer, Stopwatch'],
@@ -2372,6 +2628,7 @@ function onKey(e) {
   else if (k === 'p' && pipAllowed()) pip.toggle().catch(() => {});
   else if (k === 'n') doSkip();
   else if (k === 'l') doLap();
+  else if (k === 'a' && state.mode === 'custom') doAddTimer();
   else if (k === 'c' && engine.isCountdown()) copyLink();
   else if (k === '?') {
     e.preventDefault();
@@ -2562,6 +2819,19 @@ engine.refreshDurations();
 const firstMode = fromUrl.mode || (MODES.some((m) => m.id === settings.lastMode) ? settings.lastMode : 'clock');
 engine.setMode(firstMode);
 if (fromUrl.mode) set('lastMode', firstMode);
+// The timers from last time: running ones carry on in Timer mode (not over a link's time).
+let endedWhileAway = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(TIMERS_KEY));
+  if (saved) endedWhileAway = engine.loadTimers(saved, { resume: firstMode === 'custom' && !fromUrl.seconds });
+} catch {}
+if (fromUrl.seconds) setCustom(fromUrl.seconds, fromUrl.name || 'Custom Timer');
+else if (fromUrl.name && fromUrl.mode === 'custom') setCustom(state.customDur, fromUrl.name);
+if (state.running) scheduleCompletion();
+if (endedWhileAway.length) {
+  const at = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+  setTimeout(() => snack(endedWhileAway.map((t) => `${t.name} ended at ${at.format(t.at)}`).join(' · '), { duration: 8000 }), 600);
+}
 
 // Night light and the day's focus count follow the clock, whatever the mode.
 setInterval(() => {

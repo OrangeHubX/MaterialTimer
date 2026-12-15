@@ -227,7 +227,8 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
 
 ## Navigation and back
 
-- Selecting a destination uses a top-level transition: the face fades out and back in (`#face.switching`).
+- Selecting a destination uses a top-level transition: the face fades out and back in (`#face.switching`). Insights, a destination that covers the face, **fades through** (in over 210 ms with a slight scale from 0.98), and the face fades back the same way.
+- A navigation bar holds three to five destinations; this app has five (four modes and Insights).
 - **Back closes the top overlay.** M3 predictive back applies to sheets, dialogs and the modal rail.
   - In the app, `closesOnBack()` gives each open sheet or dialog a history entry. Back (Android's gesture, the browser button) closes it instead of leaving the app, and closing it any other way removes the entry again.
 
@@ -266,6 +267,9 @@ In this app (`src/haptics.js`):
   - `node_modules/@m3e/web/dist/src/<component>/*.d.ts` lists them with `@cssprop`.
   - `dist/custom-elements.json` has every tag's attributes and slots.
 - Slotted SVG icons get `1em` from m3e's `::slotted(svg)`. Don't size `.app-icon` from page CSS.
+- **Nav bar items have a 112px minimum** (`--m3e-nav-bar-vertical-item-width`). Five of them overflow a 360px screen, and the bar scrolls sideways; set it to `0px` so they share the width (each item is `flex: 1`).
+- **Filter chips** (`m3e-filter-chip-set`, `m3e-filter-chip`) are multi-select at heart. For a required single choice (the Insights filter), cancel `beforeinput` on the selected chip and deselect the others on `change`, as `choiceGroup()` does for buttons.
+- **Recolouring an icon button on a coloured container:** a standard icon button draws its icon in `on-surface-variant`. On a primary or secondary container, set `--md-sys-color-on-surface-variant` to that container's `on-*` role on the parent (the Insights week card, the face timer's card). The wavy progress indicator likewise takes `--md-sys-color-primary` and `--md-sys-color-secondary-container` (its track).
 - Useful components not yet used: `m3e-list` (`segmented`), `m3e-toolbar`, `m3e-tooltip`, `m3e-expansion-panel`, `m3e-split-button` and `m3e-fab-menu`.
 
 ## Rendering on Windows

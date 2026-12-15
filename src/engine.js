@@ -26,7 +26,14 @@ export const state = {
   swElapsed: 0,
   swStartAt: 0,
   laps: [], // stopwatch: the elapsed ms at each lap, oldest first
+  // Several timers (Timer mode). Empty while there is one. The timer on the face lives
+  // in the fields above (customName, customDur, remaining, endAt, running); its entry
+  // here (activeId) is only brought up to date when another one takes the face.
+  timers: [], // [{ id, name, dur, remaining, endAt, running }]
+  activeId: 0,
 };
+
+export const MAX_TIMERS = 6;
 
 export const isCountdown = () => state.mode === 'pomodoro' || state.mode === 'custom';
 
@@ -140,7 +147,7 @@ function setPhaseFull() {
 export function isDirty() {
   if (state.running) return true;
   if (state.mode === 'pomodoro') return state.remaining !== state.phaseTotal || state.sessions > 0 || state.isBreak;
-  if (state.mode === 'custom') return state.customDur > 0 && state.remaining !== state.customDur;
+  if (state.mode === 'custom') return (state.customDur > 0 && state.remaining !== state.customDur) || otherTimers().some((t) => t.running || t.remaining !== t.dur);
   if (state.mode === 'stopwatch') return state.swElapsed > 0;
   return false;
 }
@@ -148,6 +155,8 @@ export function isDirty() {
 export function setMode(mode) {
   pause();
   state.mode = mode;
+  // Leaving or entering Timer: every timer stops and resets; the list stays.
+  for (const t of state.timers) Object.assign(t, { running: false, remaining: t.dur, endAt: 0 });
   if (mode === 'pomodoro') setPhaseFull();
   else if (mode === 'custom') state.remaining = state.customDur;
   else if (mode === 'stopwatch') {
@@ -173,4 +182,132 @@ export function modeLabel() {
   if (state.mode === 'custom') return state.customName;
   if (state.mode === 'stopwatch') return 'Stopwatch';
   return 'Clock';
+}
+
+// ---------------------------------------------------------------------------
+// Several timers. Each is timestamp-based like the one on the face.
+// ---------------------------------------------------------------------------
+
+/** The timers not on the face. */
+export const otherTimers = () => state.timers.filter((t) => t.id !== state.activeId);
+
+/** The face timer as an entry. */
+function faceEntry() {
+  const running = state.running && state.mode === 'custom';
+  return { name: state.customName, dur: state.customDur, remaining: running ? remainingSeconds() : state.remaining, endAt: state.endAt, running };
+}
+
+/** Seconds left on a timer entry (the face's from the live state). */
+export function timerLeft(t, now = Date.now()) {
+  if (t.id === state.activeId) return remainingSeconds(now);
+  return t.running ? Math.max(0, Math.ceil((t.endAt - now) / 1000)) : t.remaining;
+}
+
+/** A timer for display: { id, name, dur, left, running, active }. */
+export function timerView(t, now = Date.now()) {
+  const active = t.id === state.activeId;
+  return {
+    id: t.id,
+    name: active ? state.customName : t.name,
+    dur: active ? state.customDur : t.dur,
+    left: timerLeft(t, now),
+    running: active ? state.running : t.running,
+    active,
+  };
+}
+
+/** Adds a timer (of `dur` seconds) and puts it on the face. Returns false at the limit. */
+export function addTimer(name, dur) {
+  if (state.timers.length >= MAX_TIMERS) return false;
+  if (!state.timers.length) {
+    state.activeId = 1;
+    state.timers.push({ id: 1, ...faceEntry() });
+  }
+  const id = Math.max(...state.timers.map((t) => t.id)) + 1;
+  state.timers.push({ id, name, dur, remaining: dur, endAt: 0, running: false });
+  activateTimer(id);
+  return true;
+}
+
+/** Puts a timer on the face; the one there goes back to its card and keeps running. */
+export function activateTimer(id) {
+  if (id === state.activeId) return;
+  const next = state.timers.find((t) => t.id === id);
+  const cur = state.timers.find((t) => t.id === state.activeId);
+  if (!next) return;
+  if (cur) Object.assign(cur, faceEntry());
+  state.activeId = id;
+  state.customName = next.name;
+  state.customDur = next.dur;
+  state.remaining = next.running ? Math.max(0, Math.ceil((next.endAt - Date.now()) / 1000)) : next.remaining;
+  state.endAt = next.endAt;
+  state.running = next.running;
+}
+
+/** Removes a timer. Back to one timer, the list empties. */
+export function removeTimer(id) {
+  const i = state.timers.findIndex((t) => t.id === id);
+  if (i < 0) return;
+  if (id === state.activeId) activateTimer((state.timers[i + 1] || state.timers[i - 1]).id);
+  state.timers.splice(i, 1);
+  if (state.timers.length < 2) state.timers = [];
+}
+
+/** Starts or pauses a timer that is not on the face. A finished one starts again. */
+export function toggleTimer(id, now = Date.now()) {
+  const t = state.timers.find((x) => x.id === id);
+  if (!t || id === state.activeId) return;
+  if (t.running) {
+    t.remaining = timerLeft(t, now);
+    t.running = false;
+  } else {
+    if (t.remaining <= 0) t.remaining = t.dur;
+    if (t.remaining <= 0) return;
+    t.endAt = now + t.remaining * 1000;
+    t.running = true;
+  }
+}
+
+/** Marks a card timer done (its alarm moves it to the face first). */
+export function timerDone(id) {
+  const t = state.timers.find((x) => x.id === id);
+  if (t) Object.assign(t, { running: false, remaining: 0 });
+}
+
+/** The list to keep in storage: every timer, the face's brought up to date. */
+export function timersData() {
+  if (!state.timers.length) return { activeId: 0, timers: [{ id: 0, ...faceEntry() }] };
+  const cur = state.timers.find((t) => t.id === state.activeId);
+  if (cur) Object.assign(cur, faceEntry());
+  return { activeId: state.activeId, timers: state.timers.map((t) => ({ ...t })) };
+}
+
+/**
+ * Restores the list. With `resume`, running timers carry on; one that ended meanwhile
+ * comes back reset, and its name is returned in `ended`.
+ */
+export function loadTimers(data, { resume = false, now = Date.now() } = {}) {
+  const ended = [];
+  const list = Array.isArray(data?.timers) ? data.timers.slice(0, MAX_TIMERS) : [];
+  const single = list.length < 2;
+  for (const t of list) {
+    t.dur = Math.max(0, Number(t.dur) || 0);
+    t.remaining = Math.max(0, Math.min(t.dur, Number(t.remaining) || 0));
+    if (!resume || !t.running) Object.assign(t, { running: false, remaining: resume ? t.remaining : t.dur, endAt: 0 });
+    else if (t.endAt <= now) {
+      ended.push({ name: t.name, at: t.endAt });
+      Object.assign(t, { running: false, remaining: t.dur, endAt: 0 });
+    }
+  }
+  const active = list.find((t) => t.id === data?.activeId) || list[0];
+  if (active) {
+    state.customName = active.name;
+    state.customDur = active.dur;
+    state.remaining = active.running ? Math.max(0, Math.ceil((active.endAt - now) / 1000)) : active.remaining;
+    state.endAt = active.endAt;
+    state.running = active.running && state.mode === 'custom';
+  }
+  state.timers = single ? [] : list;
+  state.activeId = single ? 0 : active.id;
+  return ended;
 }
