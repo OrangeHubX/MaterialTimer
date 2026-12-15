@@ -2,7 +2,10 @@
 
 A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in Material 3 Expressive.
 
-- **Four modes:** Clock (digital or analog, with or without numerals; 12/24-hour, optional seconds, date and a ticking sound), Focus (Pomodoro with your own focus, break and cycle lengths, optional auto-start, an intention on the chip and a count of today's sessions), Timer (one-tap presets, your last three timers, any duration, renameable) and Stopwatch (with an indicator: the pendulum, a travelling wave, sixty second dots, or a grainy ripple each second).
+- **Four modes:** Clock (digital or analog, with or without numerals; 12/24-hour, optional seconds, date and a ticking sound), Focus (Pomodoro with your own focus, break and cycle lengths, optional auto-start, an intention on the chip and a count of today's sessions), Timer (one-tap presets, your last three timers, any duration, renameable; add up to six that run side by side) and Stopwatch (laps with the fastest and slowest marked, and an indicator: the pendulum, a travelling wave, sixty second dots, or a grainy ripple each second).
+- **Several timers:** press + beside Start to add a timer. Each one gets a card under the controls with its time left and a progress ring; tap a card to put it on the face, start or pause it from its ring, swipe it up or press × to remove it. Each runs on its own, and the alarm names the one that ended. Running timers carry on after a reload.
+- **Insights:** a fifth destination with the past seven days (and earlier weeks): your total against a weekly goal, a daily bar chart with the goal line, daily average, personal best, streak and goal rate, time per Focus intention, a session log and a lifetime total. Filter by Focus, Timer or Stopwatch, each with its own daily goal. History stays on your device for a year; Settings can clear it.
+- **Notifications:** when a timer ends while you're in another tab or app, a notification says so, with Stop and +1 min buttons where the browser supports them. None while you're looking at the app. On phones a tab in the background may be paused by the browser, so a notification can come late.
 - **A clock everywhere:** Settings → Display can keep the time, or the time and date, at the top of the other modes, also in full screen.
 - **Quick to set:** click the time (or press T) and type it in place: hours first, two digits per field, Enter to start. On touch screens a keypad opens instead.
 - **Expressive digits:** light while idle, bold while running, with a spring between the two. Changed digits roll into place like a counter. On touch screens, the digits you type on the keypad fly to the face when you press Start. Settings → Appearance → Digit size scales them from 70% to 130%.
@@ -31,7 +34,10 @@ A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in
   | N | Skip |
   | ↑ / ↓ | Focus length |
   | T | Set a timer |
+  | A | Add a timer |
+  | L | Lap |
   | 1–4 | Modes |
+  | 5 | Insights |
   | F | Full screen |
   | P | Picture-in-picture |
   | C | Copy link |

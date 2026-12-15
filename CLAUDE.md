@@ -32,7 +32,7 @@ Update it when you learn something new about M3E or m3e. m3.material.io renders 
   - copies `public/`;
   - fills `%APP_CSS%`, `%APP_JS%` and `%APP_VERSION%` into `src/index.html`;
   - writes the service worker's precache list and cache version into `dist/sw.js`.
-- The version comes from `package.json` (`3.1.0` → `v3.1`), injected as `__APP_VERSION__`.
+- The version comes from `package.json` (`3.2.0` → `v3.2`), injected as `__APP_VERSION__`.
 - Colour schemes are generated at build time by `scripts/schemes.mjs`, from `material/theme/2025` (M3 2025 colour spec, tonal-spot variant). They are injected as `__SCHEMES__` (`{ names, schemes, night }`), so no colour library ships.
   - The `material` package stays a dependency for this, and for `materialShapePath` in `analog.js` (tree-shaken, about 9 KB).
   - Its UI components are no longer used.
@@ -179,6 +179,15 @@ The indicators in `indicators.js`:
   - Bars that hit the goal are primary; the others are secondary-container with a 2px secondary edge (the edge carries 3:1). The goal line and its label sit in a right-hand gutter. Bars grow on the default spatial spring.
   - Settings → General → App → Clear history (goals stay).
   - Five nav items fit a 360px bar only with `--m3e-nav-bar-vertical-item-width: 0px` (m3e's minimum is 112px).
+- **Several timers:**
+  - Timer mode is one timer until Add timer (the `+` in the right-hand control slot, key `A`) is pressed, up to `engine.MAX_TIMERS` (6). Then `#timer-cards`, a row of cards under the controls, shows every timer: name, time left, a progress ring with play/pause, and ×. Tapping a card puts that timer on the face; × or a swipe up removes it (with Undo).
+  - Engine: the timer on the face stays in the old fields (`customName`, `customDur`, `remaining`, `endAt`, `running`), so the rest of the app is unchanged; `state.timers` holds every timer, and the face's entry (`activeId`) is refreshed only when another takes the face (`activateTimer()`). `state.timers` is empty while there is one timer.
+  - Each card timer that runs has one `setTimeout` to its end (`scheduleBackground()`, from `render()`). When it fires, that timer takes the face and `complete()` rings for it, so the alarm and the notification name it. While an alarm is open the others wait, and ring in turn once it is stopped.
+  - Leaving or entering Timer mode stops and resets every timer (the switch dialog asks first, as before); the list stays.
+  - `mtTimers` in localStorage keeps the list (also a single timer). On load in Timer mode, running timers carry on; one that ended while the app was closed comes back reset, with a snackbar. A `?t=` link sets the timer on the face and starts nothing.
+  - A preset without a name keeps the current timer's name when there are several.
+  - History counts timers running side by side once (time with a timer running).
+  - Hidden in PiP, with the `+` (which keeps its room).
 - **Stopwatch laps:**
   - `engine.lap()` stores the elapsed ms at each lap in `state.laps`, cleared by reset and mode switches. Lap (flag) takes the skip button's place in Stopwatch, enabled while running; `L` is its shortcut.
   - `#laps` is a segmented list, newest first (lap, split, total, hundredths). The fastest and slowest are marked once there are three laps.

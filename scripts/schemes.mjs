@@ -67,6 +67,8 @@ export const PAIRS = [
   ['on-secondary-container', 'secondary-container', 4.5, "Insights today's day label, log icons"],
   ['on-primary-container', 'primary-container', 4.5, 'Insights week card'],
   ['primary', 'primary-container', 3, 'Insights week progress'],
+  ['primary', 'secondary-container', 3, "the face timer's ring on its card"],
+  ['on-surface-variant', 'surface-container-high', 4.5, 'timer card names and buttons'],
 ];
 
 /** Night light draws the digits in on-surface-variant, dimmer than on-surface. */
