@@ -917,13 +917,17 @@ function complete() {
       duration: 8000,
       onAction: () => state.running && pauseRun(),
     });
-    notifyDone(title, `${engine.modeLabel()} started`);
+    notifyDone(title, `${engine.modeLabel()} started · ${durationLabel(state.phaseTotal)}`, { actions: [{ action: 'pause', title: 'Pause' }] });
     return;
   }
   render();
   if (useWave()) setWave(100);
   openAlarm();
-  notifyDone(doneTitle());
+  const next = state.mode === 'pomodoro' ? (state.isBreak ? 'Time to focus' : 'Time for a break') : 'Material Timer';
+  notifyDone(doneTitle(), next, {
+    sticky: true,
+    actions: [{ action: 'stop', title: 'Stop' }, ...(state.mode === 'custom' ? [{ action: 'plus1', title: '+1 min' }] : [])],
+  });
 }
 
 function doneTitle() {
@@ -958,6 +962,7 @@ function stopAlarm(advance) {
   haptic('confirm');
   sound.stop();
   alarm.hidden = true;
+  clearNotification();
   if (advance && state.remaining <= 0) {
     if (state.mode === 'pomodoro') engine.advancePhase();
     else if (state.mode === 'custom') state.remaining = state.customDur;
@@ -967,25 +972,72 @@ function stopAlarm(advance) {
 }
 
 // ---------------------------------------------------------------------------
-// Notifications: asked for when a timer is first started, sent when one ends while
-// the page is hidden.
+// Notifications: asked for when a timer is first started (Settings → General →
+// Notifications), sent when one ends while you aren't looking: the tab hidden, or the
+// window not focused (another app in front). A visible PiP window counts as looking.
+// Through the service worker they carry buttons (Stop, +1 min, Pause), answered by
+// the page via postMessage. A suspended background tab runs no code, so on phones a
+// notification can come late or not at all; the alarm still shows on return.
 // ---------------------------------------------------------------------------
 
+const NOTIFY_TAG = 'material-timer';
+const notifySupported = 'Notification' in window;
+
 function askNotificationPermission() {
-  if (!('Notification' in window) || Notification.permission !== 'default') return;
-  Notification.requestPermission().catch(() => {});
+  if (!notifySupported || !settings.notify || Notification.permission !== 'default') return;
+  Notification.requestPermission()
+    .then(() => syncSettingsUI())
+    .catch(() => {});
 }
 
-async function notifyDone(title, body = 'Material Timer') {
-  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = { body, icon: 'icon-192.png', tag: 'material-timer', renotify: true };
+/** True while the user can see the app: the page in front and focused, or a visible PiP window. */
+function looking() {
+  const pw = pip.window();
+  if (pw && !pw.document.hidden) return true;
+  return !document.hidden && document.hasFocus();
+}
+
+async function notifyDone(title, body = 'Material Timer', { actions = [], sticky = false } = {}) {
+  if (!notifySupported || !settings.notify || Notification.permission !== 'granted' || looking()) return;
+  const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: NOTIFY_TAG, renotify: true, requireInteraction: sticky, data: { url: location.href } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) return reg.showNotification(title, opts);
+    if (reg) return await reg.showNotification(title, { ...opts, actions });
   } catch {}
   try {
-    new Notification(title, opts);
+    const n = new Notification(title, opts); // no buttons without a service worker
+    n.onclick = () => (window.focus(), n.close());
   } catch {}
+}
+
+/** Takes our notification down (the alarm was answered in the app). */
+async function clearNotification() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    (await reg?.getNotifications({ tag: NOTIFY_TAG }))?.forEach((n) => n.close());
+  } catch {}
+}
+
+// The service worker forwards a notification's button here.
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type !== 'mt-notification') return;
+  const { action } = e.data;
+  if (action === 'stop') stopAlarm(true);
+  else if (action === 'plus1') snoozeMinute();
+  else if (action === 'pause' && state.running) pauseRun();
+});
+
+/** Stops the alarm and runs the timer one more minute. */
+function snoozeMinute() {
+  if (state.mode !== 'custom') return stopAlarm(true);
+  if (alarmOpen) {
+    alarmOpen = false;
+    sound.stop();
+    alarm.hidden = true;
+  }
+  state.remaining = 60;
+  digits.reset();
+  startRun();
 }
 
 // ---------------------------------------------------------------------------
@@ -1794,6 +1846,8 @@ if ('wakeLock' in navigator) switchRow(deviceGroup, 'Keep the screen on', 'wakeL
 switchRow(deviceGroup, 'Power save', 'powerSave', 'Turns everything black but a dim time when idle. Good for OLED screens');
 const psBlock = sliderBlock(deviceGroup, 'powerSaveMinutes', { min: 1, max: 30, text: (v) => `Power save after ${v} min idle`, ariaLabel: 'Minutes before power save' }).block;
 if (hapticsAvailable && touchOnly.matches) switchRow(deviceGroup, 'Vibration', 'haptics', 'A light tap when you press, drag or swipe');
+const NOTIFY_NOTE = "When a timer ends while Material Timer isn't in front";
+const notifyRow = notifySupported ? switchRow(deviceGroup, 'Notifications', 'notify', NOTIFY_NOTE) : null;
 
 const appGroup = group('general', 'App');
 const installBtn = button('Install', { variant: 'filled', size: 'small', iconName: 'install_desktop' });
@@ -1956,6 +2010,13 @@ function syncSettingsUI() {
   show(tickVolume.block, settings.tickSound);
   // 24-hour time only changes digits: the digital face, or the small clock in the other modes.
   show(clock24Row, settings.clockFace === 'digital' || settings.miniClock !== 'off');
+  // Notifications: say so when the browser blocks them for this site.
+  if (notifyRow) {
+    const note = notifyRow.querySelector('.settings__note');
+    const blocked = Notification.permission === 'denied';
+    const text = blocked ? "Blocked for this site in your browser's settings" : NOTIFY_NOTE;
+    if (note && note.textContent !== text) note.textContent = text;
+  }
   // Shortcuts need a keyboard.
   keysRow.hidden = touchOnly.matches;
   // The wavy bar is for wider windows; compact ones always use the fill.
@@ -2356,6 +2417,7 @@ const QUIET_KEYS = new Set(['lastMode', 'recentTimers', 'customSeconds', 'custom
 onChange((key, value) => {
   if (key === 'powerSave' || key === 'powerSaveMinutes') resetIdle();
   if (key === 'wakeLock') syncWakeLock();
+  if (key === 'notify' && value) askNotificationPermission(); // the switch itself is a gesture
   if (key === 'swIndicatorIdle') document.body.dataset.swIdle = String(value);
   if (key === 'tickSound' || key === 'tickVolume') {
     sound.unlock(); // the switch itself is a gesture

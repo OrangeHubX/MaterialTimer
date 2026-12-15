@@ -166,6 +166,10 @@ The indicators in `indicators.js`:
   - Edit mode is framed (`#time.editing` outline, 2px primary). The focused field's highlight is its `.t-field` wrapper's `::before`: the digits (trimmed by `--trim-*`) plus `--edit-pad` on every side, radius `--edit-r`. The frame is `--edit-gap` outside it, and its radius is `--edit-r + --edit-gap` (concentric).
   - The mouse wheel over a field turns it **one step per event**, whatever the delta (a notch is 100, 150 or 200px with display scale and system settings), ignoring a same-direction event within 35ms (some wheels send two per notch). Trackpad deltas add up to a step per 40px.
   - While editing, the play button sets the time and starts (`commitTimeEdit()`), like Enter; its label says so.
+- **Notifications:**
+  - Sent when a timer ends **only while you aren't looking** (`looking()`: the page in front and focused, or a visible PiP window). Settings → General → Notifications (`notify`) turns them off; permission is asked at the first Start, or when the switch is turned on. The note says when the browser blocks them.
+  - Through the service worker they carry buttons: Stop and +1 min (Timer) on the alarm, Pause on an auto-started phase. `sw.js` posts `{ type: 'mt-notification', action }` to the page, which acts without coming to the front; a click on the notification focuses the app. Stopping the alarm in the app closes the notification (`clearNotification()`).
+  - Limit: a suspended background tab (iOS, Android after a while) runs no code, so a notification can come late or not at all. The alarm still shows on return.
 - **Stopwatch laps:**
   - `engine.lap()` stores the elapsed ms at each lap in `state.laps`, cleared by reset and mode switches. Lap (flag) takes the skip button's place in Stopwatch, enabled while running; `L` is its shortcut.
   - `#laps` is a segmented list, newest first (lap, split, total, hundredths). The fastest and slowest are marked once there are three laps.
