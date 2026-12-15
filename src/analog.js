@@ -85,6 +85,7 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
   function paint(hand, deg) {
     hand.shown = deg;
     const t = `rotate(${deg.toFixed(3)} 100 100)`;
+    if (hand.el.getAttribute('transform') === t) return; // unchanged: no repaint
     hand.el.setAttribute('transform', t);
     hand.grab.setAttribute('transform', t);
   }
@@ -188,7 +189,10 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
       last = { now, seconds };
       const d = new Date(now);
       const s = d.getSeconds();
-      const m = d.getMinutes() + s / 60;
+      // The minute hand steps once a minute and the hour hand moves with it. Turned a
+      // fraction of a degree every second with a bouncy spring, their long edges
+      // wobbled under a pixel each second and the edge steps visibly crawled.
+      const m = d.getMinutes();
       const h = (d.getHours() % 12) + m / 60;
       const spring = bouncy ? BOUNCY : FAST;
       turn(hands.hour, h * 30, spring);
