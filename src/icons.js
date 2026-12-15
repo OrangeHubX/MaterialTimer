@@ -35,6 +35,19 @@ import rounded_link from '@material-symbols/svg-400/rounded/link.svg';
 import rounded_coffee from '@material-symbols/svg-400/rounded/coffee.svg';
 import rounded_keyboard from '@material-symbols/svg-400/rounded/keyboard.svg';
 import rounded_close from '@material-symbols/svg-400/rounded/close.svg';
+import rounded_flag from '@material-symbols/svg-400/rounded/flag.svg';
+import rounded_bar_chart from '@material-symbols/svg-400/rounded/bar_chart.svg';
+import rounded_bar_chart_fill from '@material-symbols/svg-400/rounded/bar_chart-fill.svg';
+import rounded_chevron_left from '@material-symbols/svg-400/rounded/chevron_left.svg';
+import rounded_chevron_right from '@material-symbols/svg-400/rounded/chevron_right.svg';
+import rounded_local_fire_department from '@material-symbols/svg-400/rounded/local_fire_department.svg';
+import rounded_trophy from '@material-symbols/svg-400/rounded/trophy.svg';
+import rounded_track_changes from '@material-symbols/svg-400/rounded/track_changes.svg';
+import rounded_delete from '@material-symbols/svg-400/rounded/delete.svg';
+import rounded_notifications from '@material-symbols/svg-400/rounded/notifications.svg';
+import rounded_avg_time from '@material-symbols/svg-400/rounded/avg_time.svg';
+import rounded_calendar_today from '@material-symbols/svg-400/rounded/calendar_today.svg';
+import rounded_function from '@material-symbols/svg-400/rounded/function.svg';
 import sharp_schedule from '@material-symbols/svg-400/sharp/schedule.svg';
 import sharp_schedule_fill from '@material-symbols/svg-400/sharp/schedule-fill.svg';
 import sharp_timer from '@material-symbols/svg-400/sharp/timer.svg';
@@ -69,6 +82,19 @@ import sharp_link from '@material-symbols/svg-400/sharp/link.svg';
 import sharp_coffee from '@material-symbols/svg-400/sharp/coffee.svg';
 import sharp_keyboard from '@material-symbols/svg-400/sharp/keyboard.svg';
 import sharp_close from '@material-symbols/svg-400/sharp/close.svg';
+import sharp_flag from '@material-symbols/svg-400/sharp/flag.svg';
+import sharp_bar_chart from '@material-symbols/svg-400/sharp/bar_chart.svg';
+import sharp_bar_chart_fill from '@material-symbols/svg-400/sharp/bar_chart-fill.svg';
+import sharp_chevron_left from '@material-symbols/svg-400/sharp/chevron_left.svg';
+import sharp_chevron_right from '@material-symbols/svg-400/sharp/chevron_right.svg';
+import sharp_local_fire_department from '@material-symbols/svg-400/sharp/local_fire_department.svg';
+import sharp_trophy from '@material-symbols/svg-400/sharp/trophy.svg';
+import sharp_track_changes from '@material-symbols/svg-400/sharp/track_changes.svg';
+import sharp_delete from '@material-symbols/svg-400/sharp/delete.svg';
+import sharp_notifications from '@material-symbols/svg-400/sharp/notifications.svg';
+import sharp_avg_time from '@material-symbols/svg-400/sharp/avg_time.svg';
+import sharp_calendar_today from '@material-symbols/svg-400/sharp/calendar_today.svg';
+import sharp_function from '@material-symbols/svg-400/sharp/function.svg';
 
 const rounded = {
   'schedule': rounded_schedule,
@@ -105,6 +131,19 @@ const rounded = {
   'coffee': rounded_coffee,
   'keyboard': rounded_keyboard,
   'close': rounded_close,
+  'flag': rounded_flag,
+  'bar_chart': rounded_bar_chart,
+  'bar_chart-fill': rounded_bar_chart_fill,
+  'chevron_left': rounded_chevron_left,
+  'chevron_right': rounded_chevron_right,
+  'local_fire_department': rounded_local_fire_department,
+  'trophy': rounded_trophy,
+  'track_changes': rounded_track_changes,
+  'delete': rounded_delete,
+  'notifications': rounded_notifications,
+  'avg_time': rounded_avg_time,
+  'calendar_today': rounded_calendar_today,
+  'function': rounded_function,
 };
 const sharp = {
   'schedule': sharp_schedule,
@@ -141,6 +180,19 @@ const sharp = {
   'coffee': sharp_coffee,
   'keyboard': sharp_keyboard,
   'close': sharp_close,
+  'flag': sharp_flag,
+  'bar_chart': sharp_bar_chart,
+  'bar_chart-fill': sharp_bar_chart_fill,
+  'chevron_left': sharp_chevron_left,
+  'chevron_right': sharp_chevron_right,
+  'local_fire_department': sharp_local_fire_department,
+  'trophy': sharp_trophy,
+  'track_changes': sharp_track_changes,
+  'delete': sharp_delete,
+  'notifications': sharp_notifications,
+  'avg_time': sharp_avg_time,
+  'calendar_today': sharp_calendar_today,
+  'function': sharp_function,
 };
 
 const SETS = { round: rounded, sharp };

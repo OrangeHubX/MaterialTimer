@@ -59,6 +59,8 @@ export const PAIRS = [
   ['primary', 'primary-container', 3, 'play button over the focus fill (non-text, clustered)'],
   ['tertiary', '--app-break-container', 3, 'play button over the break fill (non-text, clustered)'],
   ['primary-container', 'on-primary-container', 4.5, 'icons of tonal buttons over the fill'],
+  ['on-surface', 'surface-container-high', 4.5, 'lap rows'],
+  ['on-error-container', 'error-container', 4.5, 'slowest lap label'],
 ];
 
 /** Night light draws the digits in on-surface-variant, dimmer than on-surface. */

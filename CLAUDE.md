@@ -166,6 +166,10 @@ The indicators in `indicators.js`:
   - Edit mode is framed (`#time.editing` outline, 2px primary). The focused field's highlight is its `.t-field` wrapper's `::before`: the digits (trimmed by `--trim-*`) plus `--edit-pad` on every side, radius `--edit-r`. The frame is `--edit-gap` outside it, and its radius is `--edit-r + --edit-gap` (concentric).
   - The mouse wheel over a field turns it **one step per event**, whatever the delta (a notch is 100, 150 or 200px with display scale and system settings), ignoring a same-direction event within 35ms (some wheels send two per notch). Trackpad deltas add up to a step per 40px.
   - While editing, the play button sets the time and starts (`commitTimeEdit()`), like Enter; its label says so.
+- **Stopwatch laps:**
+  - `engine.lap()` stores the elapsed ms at each lap in `state.laps`, cleared by reset and mode switches. Lap (flag) takes the skip button's place in Stopwatch, enabled while running; `L` is its shortcut.
+  - `#laps` is a segmented list, newest first (lap, split, total, hundredths). The fastest and slowest are marked once there are three laps.
+  - It hangs under the controls with `position: absolute`, so nothing moves when a lap is added. In Stopwatch the bottom group reserves `--laps-room` (three rows; two under 820px tall; none under 560px), and `layoutLaps()` sets the list's height to the room down to the face's edge, where it scrolls. Hidden in PiP.
 - **Mode chip:** centred on its own. The link button hangs beside it (`position: absolute`), and with a mouse it shows only on hover or keyboard focus; touch screens always show it.
 - **Controls:**
   - The play button never moves when pressed. In Timer the hint and the presets **fade but keep their room** while running (`.held`: `visibility: hidden`, `inert`), because the group under the time is centred and hiding them shifted the controls up.
