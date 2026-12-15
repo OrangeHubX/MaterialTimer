@@ -72,6 +72,7 @@ const els = {
   sessions: $('sessions'),
   laps: $('laps'),
   timerCards: $('timer-cards'),
+  timerStrip: $('timer-strip'),
   today: $('today'),
   analogSlot: $('analog-slot'),
   presets: $('presets'),
@@ -982,7 +983,7 @@ function addTimerOf(secs) {
   const id = engine.addTimer(nextTimerName(), secs, { show: false });
   if (!id) return;
   render();
-  requestAnimationFrame(() => els.timerCards.querySelector(`.tcard[data-id="${id}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }));
+  requestAnimationFrame(() => revealCard(id));
   snack(`Added ${state.timers.find((t) => t.id === id).name} · ${durationLabel(secs)}. Start it from its card.`);
 }
 
@@ -1078,7 +1079,9 @@ function buildCard(id) {
   const time = h('span', { class: 'tcard__time' });
   const main = h('button', { type: 'button', class: 'tcard__main' }, name, time);
   main.addEventListener('click', () => showTimer(id));
-  const close = iconButton('close', 'Remove', { size: 'extra-small', class: 'tcard__close' });
+  // A compact close (24px, as on an M3 input chip) so the name has room; its touch
+  // target is 48px through ::before.
+  const close = h('button', { type: 'button', class: 'tcard__close', 'aria-label': 'Remove timer' }, iconEl('close'));
   close.addEventListener('click', () => removeCardTimer(id));
   const card = h('div', { class: 'tcard', role: 'listitem', 'data-id': id }, h('span', { class: 'tcard__dial' }, ring, play), main, close);
   swipeToRemove(card, id);
@@ -1125,9 +1128,47 @@ function swipeToRemove(card, id) {
   card.addEventListener('pointercancel', end);
 }
 
+// The row scrolls sideways like an M3 carousel: cards have a fixed width, so the
+// next one peeks at the edge, and a fade (plus, with a mouse, a chevron) shows on
+// each side that has more. The face timer's card is scrolled into view.
+const stripPrev = iconButton('chevron_left', 'Earlier timers', { variant: 'tonal', size: 'extra-small', class: 'strip-nav strip-prev' });
+const stripNext = iconButton('chevron_right', 'Later timers', { variant: 'tonal', size: 'extra-small', class: 'strip-nav strip-next' });
+for (const [b, dir] of [[stripPrev, -1], [stripNext, 1]]) {
+  b.tabIndex = -1; // the cards themselves are in the tab order
+  b.addEventListener('click', () => {
+    haptic('tap');
+    els.timerCards.scrollBy({ left: dir * 160, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  });
+}
+els.timerStrip.append(stripPrev, stripNext);
+
+function stripEdges() {
+  const s = els.timerCards;
+  const start = s.scrollLeft > 2;
+  const end = s.scrollLeft + s.clientWidth < s.scrollWidth - 2;
+  els.timerStrip.classList.toggle('more-start', start);
+  els.timerStrip.classList.toggle('more-end', end);
+}
+els.timerCards.addEventListener('scroll', stripEdges, { passive: true });
+new ResizeObserver(stripEdges).observe(els.timerCards);
+
+/** Scrolls a card fully into the row's view (without scrolling anything else). */
+function revealCard(id, smooth = !reducedMotion()) {
+  const s = els.timerCards;
+  const card = s.querySelector(`.tcard[data-id="${id}"]`);
+  if (!card) return;
+  const pad = parseFloat(getComputedStyle(s).paddingLeft) || 0;
+  const left = card.offsetLeft - pad;
+  const right = card.offsetLeft + card.offsetWidth + pad - s.clientWidth;
+  const to = s.scrollLeft > left ? left : s.scrollLeft < right ? right : null;
+  if (to !== null) s.scrollTo({ left: to, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+let shownActive = 0;
 function renderCards() {
   const show = state.mode === 'custom' && state.timers.length > 1;
-  els.timerCards.hidden = !show;
+  els.timerStrip.hidden = !show;
+  els.face.classList.toggle('cards-on', show);
   if (!show) {
     clearInterval(cardTicker);
     cardTicker = null;
@@ -1145,6 +1186,11 @@ function renderCards() {
     if (!reducedMotion()) for (const id of added) keep.get(id).card.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], SPRING.fastSpatial);
   }
   updateCards();
+  stripEdges();
+  if (state.activeId !== shownActive) {
+    shownActive = state.activeId;
+    requestAnimationFrame(() => revealCard(state.activeId));
+  }
   const anyRunning = state.running || engine.otherTimers().some((t) => t.running);
   if (anyRunning && !cardTicker) cardTicker = setInterval(updateCards, 250);
   else if (!anyRunning && cardTicker) {
@@ -1903,7 +1949,7 @@ fidget(analog.element, () => analog.element);
 // (trySwitchMode), and then switches with the usual fade.
 // ---------------------------------------------------------------------------
 
-const SWIPE_SKIP = '.a-grab, #presets, #timer-cards, input, .t-edit, button, m3e-icon-button, m3e-button, m3e-assist-chip, m3e-suggestion-chip, a';
+const SWIPE_SKIP = '.a-grab, #presets, #timer-strip, input, .t-edit, button, m3e-icon-button, m3e-button, m3e-assist-chip, m3e-suggestion-chip, a';
 
 function swipeModes() {
   const face = els.face;
