@@ -161,7 +161,7 @@ The indicators in `indicators.js`:
   - Hide a setting that does nothing in the current state (24-hour time with the analog face and no small clock; shortcuts on touch-only devices), in `syncSettingsUI()`.
   - An alarm preview stops the previous one (`sound.stopPreview()`) and stops when Settings closes.
 - **Keypad:**
-  - On Start, `flyDigits()` flies clones of the typed digits from the keypad display to the face digits on the slow spatial spring.
+  - On Start, `flyDigits()` flies clones of the typed digits from the keypad display to the face digits on the slow spatial spring. The colour and weight animate on the spring; the position is set each frame from the spring's progress toward the face glyph's **current** box (`.g`, not the cell, which reaches `--roll-fade` beyond the glyph), because the face's weight springs to bold as it starts and the digits widen under the clones.
   - The face's own digits wait under them (`#time.flying`), and the colon fades in.
   - Keys are neutral tonal buttons (surface-container-highest).
 - **Time entry:** touch opens the keypad sheet; mouse, pen and keyboard edit the digits in place (`openTimeEntry()` decides by the last input type).
