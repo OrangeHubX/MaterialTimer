@@ -41,11 +41,18 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req)));
 });
 
+// A notification's buttons (Stop, +1 min, Pause) go to the page, which acts without
+// coming to the front; a click on the notification itself brings the app forward.
 self.addEventListener('notificationclick', (event) => {
+  const { action } = event;
   event.notification.close();
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const client = list.find((c) => 'focus' in c);
+      if (action) {
+        list.forEach((c) => c.postMessage({ type: 'mt-notification', action }));
+        return;
+      }
       return client ? client.focus() : self.clients.openWindow('./');
     }),
   );

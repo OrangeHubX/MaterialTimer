@@ -31,6 +31,7 @@ const DEFAULTS = {
   powerSaveMinutes: 5,
   wakeLock: false,
   haptics: true, // vibration on taps and gestures
+  notify: true, // a system notification when a timer ends while the app isn't in front
   lastMode: null,
   // Focus (Pomodoro)
   focusMinutes: 25,
@@ -69,6 +70,7 @@ const BOOL = new Set([
   'analogNumbers',
   'tickSound',
   'haptics',
+  'notify',
 ]);
 
 /** Numeric keys and their allowed range. */
