@@ -8,6 +8,7 @@ import 'material/styles/button';
 import 'material/styles/icon-button';
 import 'material/styles/button-group';
 import 'material/styles/navigation-rail';
+import 'material/styles/navigation-bar';
 import 'material/styles/dialog';
 import 'material/styles/bottom-sheet';
 import 'material/styles/side-sheet';
@@ -28,6 +29,7 @@ import {
   createDialog,
   createIconButton,
   createLoadingIndicator,
+  createNavigationBar,
   createNavigationRail,
   createProgress,
   createSideSheet,
@@ -44,6 +46,8 @@ import { applyTheme, PRESET_SEEDS, presetName, syncNight, isNight } from './them
 import * as engine from './engine.js';
 import { createPendulum, pendulumMarkup } from './pendulum.js';
 import { createIndicators, INDICATORS } from './indicators.js';
+import { swipeToClose } from './sheet-swipe.js';
+import { haptic, alarmBuzz, hapticsAvailable } from './haptics.js';
 import { createPiP } from './pip.js';
 import * as sound from './sound.js';
 import { readUrl, queryFor, writeUrl, linkFor, durationLabel } from './url.js';
@@ -53,9 +57,11 @@ import { createAnalog } from './analog.js';
 const APP_VERSION = __APP_VERSION__;
 const { state } = engine;
 const $ = (id) => document.getElementById(id);
-const vibrate = (ms = 50) => navigator.vibrate && navigator.vibrate(ms);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+// Phones and tablets: no picture-in-picture there (the OS has its own app switching).
+const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
+const pipAllowed = () => !!pip.supported && !touchOnly.matches;
 
 // The last kind of input, so a click can open the right time entry: the keypad
 // sheet for touch, typing in place for a mouse, pen or keyboard.
@@ -80,7 +86,7 @@ const MODES = [
 const els = {
   app: $('app'),
   rail: $('rail'),
-  topModes: $('top-modes'),
+  bottomNav: $('bottom-nav'),
   topActions: $('top-actions'),
   stage: $('stage'),
   face: $('face'),
@@ -129,7 +135,7 @@ linkBtn.on('click', () => copyLink());
 els.chipSlot.append(modeChip.element, linkBtn.element);
 
 // Analog clock face (Settings → Clock → Face).
-const analog = createAnalog({ onGrab: () => vibrate(10) });
+const analog = createAnalog({ onGrab: () => haptic('tick'), onStep: () => haptic('tick'), onLand: () => haptic('tick') });
 els.analogSlot.append(analog.element);
 
 // Session dots: one per focus session in a cycle (Settings → Focus).
@@ -150,7 +156,7 @@ const PRESET_SECONDS = [60, 180, 300, 600, 900, 1800];
 function presetChip(label, ariaLabel, onClick, leadingIcon) {
   const c = createSuggestionChip({ label, ariaLabel, leadingIcon, class: 'preset-chip' });
   c.on('click', () => {
-    vibrate();
+    haptic('tap');
     onClick();
   });
   return c.element;
@@ -268,21 +274,21 @@ $('dec-slot').replaceWith(decBtn.element);
 $('inc-slot').replaceWith(incBtn.element);
 
 resetBtn.on('click', () => {
-  vibrate();
+  haptic('heavy');
   doReset();
 });
 playBtn.on('click', () => {
-  vibrate();
+  haptic('confirm');
   toggleRun();
 });
 skipBtn.on('click', () => {
-  vibrate();
+  haptic('heavy');
   doSkip();
 });
 function adjustFocus(delta) {
   const minutes = engine.adjustFocus(delta);
   if (!minutes) return;
-  vibrate();
+  haptic('tick');
   set('focusMinutes', minutes); // persists it and re-renders
 }
 decBtn.on('click', () => adjustFocus(-1));
@@ -299,20 +305,13 @@ const rail = createNavigationRail({
 });
 rail.on('select', ({ id }) => trySwitchMode(id));
 
-const modeGroup = createButtonGroup({
-  kind: 'connected',
-  selection: 'single',
-  required: true,
-  variant: 'tonal',
-  size: 's',
+// Compact windows: an M3 navigation bar at the bottom, in thumb reach.
+const bottomNav = createNavigationBar({
   ariaLabel: 'Modes',
-  class: 'mode-group',
-  buttons: MODES.map((m) => ({ icon: icon(m.icon), selectedIcon: icon(`${m.icon}-fill`), value: m.id, ariaLabel: m.label })),
+  items: MODES.map((m) => ({ id: m.id, label: m.label, icon: icon(m.icon), activeIcon: icon(`${m.icon}-fill`) })),
 });
-modeGroup.on('change', ({ values }) => {
-  if (values[0] && values[0] !== state.mode) trySwitchMode(values[0]);
-});
-els.topModes.append(modeGroup.element);
+bottomNav.on('select', ({ id }) => trySwitchMode(id));
+els.bottomNav.append(bottomNav.element);
 
 function actionButton(name, label, onClick) {
   const b = createIconButton({ icon: icon(name), ariaLabel: label, variant: 'standard', size: 's' });
@@ -324,18 +323,18 @@ function actionButton(name, label, onClick) {
 function makeActions() {
   const fs = document.fullscreenEnabled
     ? actionButton('fullscreen', 'Full screen', () => {
-        vibrate();
+        haptic('tap');
         toggleFullscreen();
       })
     : null;
-  const pipBtn = pip.supported
+  const pipBtn = pipAllowed()
     ? actionButton('picture_in_picture_alt', 'Picture-in-picture', () => {
-        vibrate();
+        haptic('tap');
         pip.toggle().catch(() => {});
       })
     : null;
   const settingsBtn = actionButton('settings', 'Settings', () => {
-    vibrate();
+    haptic('tap');
     openSettings();
   });
   return { fs, pipBtn, settingsBtn, all: [pipBtn, fs, settingsBtn].filter(Boolean) };
@@ -664,7 +663,7 @@ function render() {
   els.sessions.setAttribute('aria-label', `Focus session ${Math.min(cur + 1, cycle)} of ${cycle}`);
 
   rail.setActive(mode);
-  if (!modeGroup.isSelected(mode)) modeGroup.select(mode);
+  bottomNav.setActive(mode);
 
   writeUrl(currentQuery());
   pendulum.sync();
@@ -695,7 +694,7 @@ function snack(message, opts = {}) {
 
 async function copyLink() {
   const link = linkFor(currentQuery());
-  vibrate(30);
+  haptic('confirm');
   try {
     await navigator.clipboard.writeText(link);
     snack('Link copied. Bookmark it or share it.');
@@ -812,7 +811,7 @@ function complete() {
     springFill();
     render();
     sound.playOnce(settings.alarmSound, { volume: settings.alarmVolume, audio: els.alarmAudio });
-    vibrate([200, 100, 200]);
+    alarmBuzz([200, 100, 200]);
     snack(`${engine.modeLabel()} started · ${durationLabel(state.phaseTotal)}`, {
       action: 'Pause',
       duration: 'long',
@@ -861,14 +860,14 @@ function openAlarm() {
   alarmShape.start();
   sound.start(settings.alarmSound, { volume: settings.alarmVolume, fade: settings.alarmFade, audio: els.alarmAudio });
   stopBtn.element.focus({ preventScroll: true });
-  vibrate([300, 150, 300]);
+  alarmBuzz([300, 150, 300]);
 }
 
 /** Silences the alarm. With `advance`, moves the timer on as v1.5 did. */
 function stopAlarm(advance) {
   if (!alarmOpen) return;
   alarmOpen = false;
-  vibrate();
+  haptic('confirm');
   sound.stop();
   alarm.hidden = true;
   alarmShape.stop();
@@ -941,12 +940,12 @@ function askSwitch(mode) {
 
 async function trySwitchMode(mode) {
   if (mode === state.mode || switchAnswer) {
-    if (switchAnswer) render(); // keep the rail and the group on the current mode
+    if (switchAnswer) render(); // keep the rail and the bar on the current mode
     return;
   }
-  vibrate();
+  haptic('confirm');
   if (engine.isDirty() && !(await askSwitch(mode))) {
-    render(); // puts the rail and the group back on the current mode
+    render(); // puts the rail and the bar back on the current mode
     return;
   }
   executeModeSwitch(mode);
@@ -985,7 +984,7 @@ const keypadGrid = keypad.querySelector('.keypad__grid');
       : createButton({ text: k, variant: 'tonal', size: 'm', shape: 'round' });
   b.element.classList.add('keypad__key');
   b.on('click', () => {
-    vibrate(30);
+    haptic('tick');
     if (k === 'back') keypadVal = keypadVal.slice(0, -1);
     else if (keypadVal.length + k.length <= 6) keypadVal += k;
     renderKeypad();
@@ -1010,6 +1009,7 @@ function renderKeypad() {
 
 const keypadSheet = createBottomSheet({ variant: 'modal', title: 'Set timer', layer: 'top', class: 'app-sheet' });
 keypadSheet.setContent(keypad);
+swipeToClose(keypadSheet, { onThreshold: (past) => past && haptic('tick') });
 const keypadOpen = () => keypadSheet.isOpen();
 
 function openKeypad() {
@@ -1024,7 +1024,7 @@ function commitKeypad() {
   const p = keypadVal.padStart(6, '0');
   const secs = parseInt(p.slice(0, 2), 10) * 3600 + parseInt(p.slice(2, 4), 10) * 60 + parseInt(p.slice(4, 6), 10);
   if (secs <= 0) return;
-  vibrate();
+  haptic('confirm');
   keypadSheet.close();
   applyTime(secs);
 }
@@ -1115,7 +1115,7 @@ function commitTimeEdit() {
   }
   timeEdit.open = false;
   els.time.classList.remove('editing');
-  vibrate();
+  haptic('confirm');
   applyTime(secs);
 }
 
@@ -1161,7 +1161,7 @@ function openTimeEntry() {
 els.time.addEventListener('click', (e) => {
   if (state.mode !== 'custom' || state.running || timeEdit.open) return;
   if (e.target.closest?.('.t-edit')) return;
-  vibrate();
+  haptic('tap');
   openTimeEntry();
 });
 els.time.addEventListener('keydown', (e) => {
@@ -1201,24 +1201,105 @@ function bounce(el) {
   el.ownerDocument.defaultView.setTimeout(() => release(el), 120);
 }
 
+// Two clicks per press, like a physical button: one going down, a fainter one
+// as the spring rebounds past its rest (the BOUNCY curve peaks about 230 ms in).
+const REBOUND_MS = 230;
+
 function fidget(target, moving) {
   let pressed = false;
   target.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || timeEdit.open) return;
     pressed = true;
-    vibrate(10);
+    haptic('tick');
     squeeze(moving());
   });
   const up = () => {
     if (!pressed) return;
     pressed = false;
-    release(moving());
+    const el = moving();
+    release(el);
+    el.ownerDocument.defaultView.setTimeout(() => haptic('tick'), REBOUND_MS);
   };
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => target.addEventListener(ev, up));
 }
 
 fidget(els.time, () => els.tWrap);
 fidget(analog.element, () => analog.element);
+
+// ---------------------------------------------------------------------------
+// Swipe between modes (touch): left for the next mode, right for the previous.
+// The face follows the finger a little; at the first and last mode it only
+// stretches. A switch goes through trySwitchMode, so a running or set timer asks first.
+// ---------------------------------------------------------------------------
+
+const SWIPE_SKIP = '.a-grab, #presets, input, .t-edit, button, .mtrl-chip, .mtrl-slider, a';
+
+function swipeModes() {
+  const face = els.face;
+  const inner = $('face-inner');
+  let g = null; // { id, x0, y0, on: null | true | false, dx, samples, at, past }
+
+  const settle = () => {
+    inner.style.transition = '';
+    inner.style.transform = '';
+    inner.style.opacity = '';
+  };
+
+  face.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || !e.isPrimary || g) return;
+    if (alarmOpen || timeEdit.open || pip.window() || e.target.closest(SWIPE_SKIP)) return;
+    const at = MODES.findIndex((m) => m.id === state.mode);
+    g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: null, dx: 0, at, past: false, samples: [{ x: e.clientX, t: e.timeStamp }] };
+  });
+
+  face.addEventListener('pointermove', (e) => {
+    if (!g || e.pointerId !== g.id || g.on === false) return;
+    const dx = e.clientX - g.x0;
+    const dy = e.clientY - g.y0;
+    if (g.on === null) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      g.on = Math.abs(dx) > 1.5 * Math.abs(dy);
+      if (!g.on) return;
+      face.setPointerCapture(e.pointerId);
+      inner.getAnimations().forEach((a) => a.cancel());
+    }
+    g.dx = dx;
+    g.samples.push({ x: e.clientX, t: e.timeStamp });
+    if (g.samples.length > 8) g.samples.shift();
+    const target = g.at + (dx < 0 ? 1 : -1);
+    const edge = target < 0 || target >= MODES.length;
+    const pull = dx * (edge ? 0.12 : 0.35);
+    inner.style.transition = 'none';
+    inner.style.transform = `translateX(${pull.toFixed(1)}px)`;
+    inner.style.opacity = String(1 - Math.min(0.5, Math.abs(pull) / 300));
+    const past = !edge && Math.abs(dx) > 64;
+    if (past !== g.past) {
+      g.past = past;
+      if (past) haptic('tick');
+    }
+  });
+
+  const end = (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const gesture = g;
+    g = null;
+    if (!gesture.on) return;
+    const s = gesture.samples.filter((x) => e.timeStamp - x.t < 100);
+    const speed = s.length > 1 ? (s[s.length - 1].x - s[0].x) / Math.max(1, s[s.length - 1].t - s[0].t) : 0;
+    const target = gesture.at + (gesture.dx < 0 ? 1 : -1);
+    const flick = Math.abs(speed) > 0.4 && Math.sign(speed) === Math.sign(gesture.dx);
+    settle(); // the face eases back, or fades out into the switch
+    if (e.type === 'pointerup' && target >= 0 && target < MODES.length && (gesture.past || flick)) trySwitchMode(MODES[target].id);
+    // A swipe that ends on the time must not also open the keypad: swallow the
+    // click this pointerup may still produce, and only that one.
+    face.addEventListener('click', stopClick, true);
+    setTimeout(() => face.removeEventListener('click', stopClick, true), 0);
+  };
+  const stopClick = (c) => c.stopPropagation();
+  face.addEventListener('pointerup', end);
+  face.addEventListener('pointercancel', end);
+}
+swipeModes();
 
 // ---------------------------------------------------------------------------
 // Rename dialog (replaces prompt())
@@ -1253,7 +1334,7 @@ function saveName() {
 }
 
 function openRename() {
-  vibrate();
+  haptic('tap');
   renameField.setValue(state.customName === 'Custom Timer' ? '' : state.customName);
   renameDialog.open();
   setTimeout(() => renameField.input.focus(), 50);
@@ -1280,7 +1361,7 @@ intentionField.input.addEventListener('keydown', (e) => {
 });
 
 function openIntention() {
-  vibrate();
+  haptic('tap');
   intentionField.setValue(settings.intention || '');
   intentionDialog.open();
   setTimeout(() => intentionField.input.focus(), 50);
@@ -1325,7 +1406,7 @@ function row(parent, label, control, note) {
 function switchRow(parent, label, key, note) {
   const sw = createSwitch({ label, supportingText: note, checked: settings[key], class: 'settings__switch' });
   sw.on('change', ({ checked }) => {
-    vibrate(30);
+    haptic('tap');
     set(key, checked);
   });
   parent.append(sw.element);
@@ -1346,7 +1427,7 @@ function choiceGroup(label, key, options, onPick, { fit = false } = {}) {
   });
   g.on('change', ({ values }) => {
     if (values[0]) {
-      vibrate(30);
+      haptic('tap');
       set(key, values[0]);
       onPick?.(values[0]);
     }
@@ -1414,7 +1495,7 @@ PRESET_SEEDS.forEach((hex) => {
   b.setAttribute('aria-label', presetName(hex));
   b.innerHTML = icon('check');
   b.addEventListener('click', () => {
-    vibrate(30);
+    haptic('tap');
     set('seed', hex);
   });
   swatches.append(b);
@@ -1507,6 +1588,7 @@ const swIdleRow = switchRow(pendSec, 'Keep it in full-screen idle', 'showPendulu
 // Display
 const dispSec = section('Display');
 if ('wakeLock' in navigator) switchRow(dispSec, 'Keep screen awake', 'wakeLock', 'While the app is open and visible');
+if (hapticsAvailable && touchOnly.matches) switchRow(dispSec, 'Vibration', 'haptics', 'Light taps when you touch, drag and swipe');
 switchRow(dispSec, 'Power save', 'psEnabled', 'Blacks out the screen after a while without input (OLED)');
 const psBlock = sliderBlock(dispSec, 'psMinutes', { min: 1, max: 30, text: (v) => `After ${v} min`, ariaLabel: 'Minutes before power save' }).block;
 const miniGroup = choiceGroup('Clock in other modes', 'miniClock', [
@@ -1529,6 +1611,7 @@ ver.textContent = `Material Timer ${APP_VERSION} · Allo typeface by Josh Pucket
 settingsEl.append(ver);
 
 const settingsSheet = createBottomSheet({ variant: 'modal', title: 'Settings', layer: 'top', class: 'app-sheet' });
+swipeToClose(settingsSheet, { onThreshold: (past) => past && haptic('tick') });
 // On the leading edge, next to the rail's Settings button.
 const settingsSide = createSideSheet({
   variant: 'modal',
@@ -1752,7 +1835,7 @@ function onKey(e) {
     toggleRun();
   } else if (k === 'r') doReset();
   else if (k === 'f' && document.fullscreenEnabled) toggleFullscreen();
-  else if (k === 'p' && pip.supported) pip.toggle().catch(() => {});
+  else if (k === 'p' && pipAllowed()) pip.toggle().catch(() => {});
   else if (k === 'n') doSkip();
   else if (k === 'c' && engine.isCountdown()) copyLink();
   else if (k === '?') {
