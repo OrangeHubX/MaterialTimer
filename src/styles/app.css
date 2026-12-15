@@ -261,6 +261,21 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   #face { border-radius: 0; }
   #face-inner { padding: calc(16px + var(--top-room)) 16px calc(16px + var(--bottom-room)); }
   :root { --face-gap: 24px; }
+
+  /* Phones: the chip, the time and the controls centre as one block in the room
+     between the top bar and the nav bar, with one rhythm: 24px between the groups
+     and the time, 16px inside a group. (Wider screens centre each group in its own
+     half.) Laps and timer cards hang below the block, out of it, so they never move
+     it. */
+  #face-inner { grid-template-rows: auto auto auto; align-content: center; }
+  #face-top::before,
+  #face-top::after { display: none; }
+  #face-top { gap: 16px; padding-bottom: 24px; }
+  #face-bottom { gap: 16px; padding-top: 24px; }
+  #face-top:not(:has(> :not([hidden], :empty))) { padding-bottom: 0; }
+  /* (body: these rules come before the general laps rules in the file) */
+  body #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 0px; padding-bottom: 0; }
+  body #laps { top: calc(100% + 16px); }
 }
 
 /* Full screen: the face takes the whole screen; the rail floats over it. */
@@ -795,6 +810,10 @@ body.pip #laps { display: none; }
    group's flow; it scrolls sideways when it doesn't fit. A card is 56px tall: the 44px
    ring and 6px around it, so its corners are 22 + 6 = 28px (concentric). */
 #timer-cards {
+  position: absolute;
+  top: calc(100% + 16px);
+  left: 50%;
+  translate: -50% 0;
   display: flex;
   gap: 8px;
   max-width: min(100%, 92cqw);
