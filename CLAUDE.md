@@ -196,6 +196,7 @@ The indicators in `indicators.js`:
   - `engine.lap()` stores the elapsed ms at each lap in `state.laps`, cleared by reset and mode switches. Lap (flag) takes the skip button's place in Stopwatch, enabled while running; `L` is its shortcut.
   - `#laps` is a segmented list, newest first (lap, split, total, hundredths). The fastest and slowest are marked once there are three laps.
   - It hangs under the controls with `position: absolute`, so nothing moves when a lap is added. In Stopwatch the bottom group reserves `--laps-room` (three rows; two under 820px tall; none under 560px), and `layoutLaps()` sets the list's height to the room down to the face's edge, where it scrolls. Hidden in PiP.
+- **Quick timers:** one tonal **Presets** button (`.presets-btn`, in `#presets`) opens an `m3e-menu` (`#presets-menu`): the six presets, a divider, the last three timers (history icon), a divider, Custom…. Each item starts its timer (`quickStart`). A row of chips wrapped to two or more lines and crowded the face. Call `presetsMenu.hide()` from an item: m3e leaves the menu open after a plain item.
 - **Mode chip:** centred on its own. The link button hangs beside it (`position: absolute`), and with a mouse it shows only on hover or keyboard focus; touch screens always show it.
 - **Controls:**
   - The play button never moves when pressed. In Timer the hint and the presets **fade but keep their room** while running (`.held`: `visibility: hidden`, `inert`), because the group under the time is centred and hiding them shifted the controls up.

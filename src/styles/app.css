@@ -685,28 +685,9 @@ body.ps-active .analog .a-hand:not(.a-grab),
 body.ps-active .analog .a-hub { fill: #5c5c5c; }
 body.ps-active #analog-slot { transform: scale(0.85); }
 
-/* Quick timers */
-#presets {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  max-width: min(640px, 92cqw);
-}
-
-@media (max-width: 599.98px) {
-  #presets {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    max-width: 100cqw;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-inline: 16px;
-    margin-inline: -16px;
-    mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
-  }
-  #presets .preset-chip { flex: none; }
-}
+/* Quick timers: one Presets button; the presets are in its menu (main.js). */
+#presets { display: flex; justify-content: center; }
+#presets[hidden] { display: none; }
 
 body.pip #presets,
 body.fs:not(.cv) #presets { display: none; }

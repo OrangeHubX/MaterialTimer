@@ -127,25 +127,40 @@ buildSessionDots();
 // Quick timers: presets, the last three custom timers, and the keypad.
 const PRESET_SECONDS = [60, 180, 300, 600, 900, 1800];
 
-function presetChip(label, ariaLabel, onClick, iconName) {
-  const c = h('m3e-suggestion-chip', { class: 'preset-chip', 'aria-label': ariaLabel }, iconName ? iconEl(iconName, 'icon') : null, label);
-  c.addEventListener('click', () => {
+// Quick timers: one tonal Presets button under the time opens an M3 menu with the
+// presets, the last three timers and Custom…. (A row of chips grew to two or more
+// lines and crowded the face.) Each item starts its timer, as the chips did.
+const presetsMenu = h('m3e-menu', { id: 'presets-menu', class: 'presets-menu', 'position-y': 'below' });
+const presetsBtn = button('Presets', { variant: 'tonal', size: 'small', iconName: 'timer', class: 'presets-btn' });
+presetsBtn.append(iconEl('arrow_drop_down', 'trailing-icon'));
+presetsBtn.append(h('m3e-menu-trigger', { for: 'presets-menu' }));
+presetsBtn.setAttribute('aria-label', 'Presets: start a quick timer');
+presetsBtn.addEventListener('click', () => haptic('tap'));
+els.presets.append(presetsBtn);
+document.body.append(presetsMenu);
+
+function presetItem(label, onClick, iconName, ariaLabel) {
+  const it = h('m3e-menu-item', { 'aria-label': ariaLabel || label }, iconName ? iconEl(iconName, 'icon') : null, label);
+  it.addEventListener('click', () => {
     haptic('tap');
+    presetsMenu.hide(); // m3e leaves the menu open after a plain item
     onClick();
   });
-  return c;
+  return it;
 }
 
 function buildPresets() {
   const recents = (settings.recentTimers || []).filter((r) => r && r.s > 0);
-  els.presets.replaceChildren(
-    ...PRESET_SECONDS.map((sec) => presetChip(`${sec / 60} min`, `Start a ${sec / 60} minute timer`, () => quickStart(sec, plainName()))),
+  presetsMenu.replaceChildren(
+    ...PRESET_SECONDS.map((sec) => presetItem(`${sec / 60} min`, () => quickStart(sec, plainName()), null, `Start a ${sec / 60} minute timer`)),
+    ...(recents.length ? [h('m3e-divider')] : []),
     ...recents.map((r) => {
       const named = r.name && r.name !== 'Custom Timer';
       const label = named ? `${r.name} · ${durationLabel(r.s)}` : durationLabel(r.s);
-      return presetChip(label, `Start ${label} again`, () => quickStart(r.s, named ? r.name : plainName()), 'replay');
+      return presetItem(label, () => quickStart(r.s, named ? r.name : plainName()), 'history', `Start ${label} again`);
     }),
-    presetChip('Custom…', 'Set a custom time', () => openTimeEntry(), 'edit'),
+    h('m3e-divider'),
+    presetItem('Custom…', () => openTimeEntry(), 'edit', 'Set a custom time'),
   );
 }
 
