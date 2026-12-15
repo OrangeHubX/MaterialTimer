@@ -33,8 +33,12 @@ const pipAllowed = () => !!pip.supported && !touchOnly.matches;
 // The last kind of input, so a click can open the right time entry: the keypad
 // sheet for touch, typing in place for a mouse, pen or keyboard.
 let lastInput = 'mouse';
-document.addEventListener('pointerdown', (e) => (lastInput = e.pointerType || 'mouse'), true);
-document.addEventListener('keydown', () => (lastInput = 'keyboard'), true);
+// Listened for on the page and on the PiP window's document, where the face may be.
+function trackInput(doc) {
+  doc.addEventListener('pointerdown', (e) => (lastInput = e.pointerType || 'mouse'), true);
+  doc.addEventListener('keydown', () => (lastInput = 'keyboard'), true);
+}
+trackInput(document);
 
 // Window size classes (M3): compact < 600dp. Compact windows always use the fill.
 const compactQuery = matchMedia('(max-width: 599.98px)');
@@ -190,7 +194,7 @@ function renderToday() {
 
 // Stopwatch indicator: the pendulum, or one of the others (indicators.js).
 const swKind = () => (INDICATORS.includes(settings.swIndicator) ? settings.swIndicator : 'pendulum');
-const swShown = () => settings.showPendulum && state.mode === 'stopwatch';
+const swShown = () => settings.swIndicatorOn && state.mode === 'stopwatch';
 els.pendulum.innerHTML = pendulumMarkup();
 const pendulum = createPendulum(
   els.pendulum,
@@ -428,7 +432,12 @@ function syncFill() {
   fillKey = key;
   if (fillTimer) clearTimeout(fillTimer);
   fillTimer = null;
-  const at = `translateY(${(1 - engine.progress(now)) * 100}%)`;
+  // At rest the edge sits on a device pixel, so it is crisp and meets the digits'
+  // colour split exactly; while running, the animation moves it by sub-pixels.
+  const faceH = fill.offsetHeight;
+  const dpr = fill.ownerDocument.defaultView.devicePixelRatio || 1;
+  const px = faceH ? Math.round((1 - engine.progress(now)) * faceH * dpr) / dpr : 0;
+  const at = faceH && !running ? `translateY(${px}px)` : `translateY(${(1 - engine.progress(now)) * 100}%)`;
   const from = fill.ownerDocument.defaultView.getComputedStyle(fill).transform;
   fillAnim?.cancel();
   fillAnim = null;
@@ -532,11 +541,45 @@ function splitOverFill() {
       const r = el.getBoundingClientRect();
       if (fillTop >= r.bottom) v = '100000px';
       else if (fillTop <= r.top) v = '-100000px';
-      else v = `${(fillTop - r.top).toFixed(2)}px`;
+      // On a device pixel: a split between pixels draws a soft or doubled seam.
+      else {
+        const dpr = el.ownerDocument.defaultView.devicePixelRatio || 1;
+        v = `${(Math.round((fillTop - r.top) * dpr) / dpr).toFixed(3)}px`;
+      }
     }
     if (lastSplit.get(el) === v) continue;
     lastSplit.set(el, v);
     el.style.setProperty('--split', v);
+  }
+  controlsOverFill();
+}
+
+/**
+ * Colour on colour for the controls: a tonal button over the fill would vanish into
+ * it (its container is about the fill's tone), so over the fill it takes the fill's
+ * on-colour, as the digits do (.over-fill). A button flips when the edge passes its
+ * centre; while a countdown runs, one timer waits for the next crossing.
+ */
+let crossTimer = null;
+let crossWin = window;
+function controlsOverFill() {
+  if (crossTimer) crossWin.clearTimeout(crossTimer);
+  crossTimer = null;
+  const on = els.face.classList.contains('use-fill');
+  const fillTop = els.fill.getBoundingClientRect().top;
+  let next = Infinity;
+  for (const b of [resetBtn, skipBtn, decBtn, incBtn]) {
+    const r = b.getBoundingClientRect();
+    const mid = r.top + r.height / 2;
+    const over = on && r.height > 0 && fillTop <= mid;
+    if (b.classList.contains('over-fill') !== over) b.classList.toggle('over-fill', over);
+    if (on && r.height > 0 && !over) next = Math.min(next, fillTop - mid);
+  }
+  const total = (state.mode === 'pomodoro' ? state.phaseTotal : state.customDur) * 1000;
+  const faceH = els.face.getBoundingClientRect().height;
+  if (state.running && engine.isCountdown() && next < Infinity && total && faceH) {
+    crossWin = timerWindow();
+    crossTimer = crossWin.setTimeout(controlsOverFill, Math.max(16, next / (faceH / total)));
   }
 }
 
@@ -859,6 +902,36 @@ async function notifyDone(title, body = 'Material Timer') {
 
 const dialogs = [];
 
+// Back (Android's gesture, the browser's button) closes the sheet or dialog on top,
+// as M3 asks, instead of leaving the app. Each one pushes a history entry while it is
+// open; closing it any other way takes that entry back off.
+const backStack = [];
+let skipPops = 0;
+function closesOnBack(el, close, { opened = 'opened', closed = 'closed' } = {}) {
+  el.addEventListener(opened, (e) => {
+    if (e.target !== el || backStack.includes(close)) return;
+    backStack.push(close);
+    history.pushState({ ...(history.state || {}), mtOverlay: backStack.length }, '');
+  });
+  el.addEventListener(closed, (e) => {
+    if (e.target !== el) return;
+    const i = backStack.lastIndexOf(close);
+    if (i < 0) return; // closed by Back: its entry is gone already
+    backStack.splice(i, 1);
+    if (history.state?.mtOverlay) {
+      skipPops++;
+      history.back();
+    }
+  });
+}
+window.addEventListener('popstate', () => {
+  if (skipPops) {
+    skipPops--;
+    return;
+  }
+  backStack.pop()?.();
+});
+
 /**
  * @param {{ title: string, content: Node[], actions: {text: string, variant?: string, onClick?: () => void, keepOpen?: boolean}[], cls?: string }} o
  */
@@ -872,6 +945,8 @@ function makeDialog({ title, content, actions, cls }) {
         variant: a.variant || 'text',
         size: 'small',
         onClick: () => {
+          // The action that commits gets the firm tap; dismissing ones the light one.
+          haptic(a.variant === 'filled' || a.confirm ? 'confirm' : 'tap');
           a.onClick?.();
           if (!a.keepOpen) dlg.hide();
         },
@@ -882,6 +957,7 @@ function makeDialog({ title, content, actions, cls }) {
   dlg.isOpen = () => !!dlg.open;
   document.body.append(dlg);
   dialogs.push(dlg);
+  closesOnBack(dlg, () => dlg.hide());
   return dlg;
 }
 
@@ -899,7 +975,7 @@ const switchDialog = makeDialog({
   content: [switchMessage],
   actions: [
     { text: 'Cancel', onClick: () => answerSwitch(false) },
-    { text: 'Switch', variant: 'filled', onClick: () => answerSwitch(true) },
+    { text: 'Switch', confirm: true, onClick: () => answerSwitch(true) },
   ],
 });
 switchDialog.addEventListener('closed', () => answerSwitch(false));
@@ -948,7 +1024,7 @@ function executeModeSwitch(mode) {
 let keypadVal = '';
 const keypadDisplay = h('div', { class: 'keypad__display', 'aria-live': 'polite' });
 const keypadGrid = h('div', { class: 'keypad__grid' });
-const keypadCancel = button('Cancel', { variant: 'text', size: 'medium', onClick: () => keypadSheet.hide() });
+const keypadCancel = button('Cancel', { variant: 'text', size: 'medium', onClick: () => (haptic('tap'), keypadSheet.hide()) });
 const keypadStart = button('Start', { variant: 'filled', size: 'medium', iconName: 'play_arrow-fill', onClick: () => commitKeypad() });
 const keypad = h('div', { class: 'keypad' }, keypadDisplay, keypadGrid, h('div', { class: 'keypad__actions' }, keypadCancel, keypadStart));
 
@@ -989,6 +1065,7 @@ function renderKeypad(typed = false) {
 
 const keypadSheet = h('m3e-bottom-sheet', { modal: true, handle: true, hideable: true, detents: 'fit', class: 'app-sheet keypad-sheet', 'handle-label': 'Drag down to close' }, h('h2', { slot: 'header', class: 'sheet-title' }, 'Set timer'), keypad);
 document.body.append(keypadSheet);
+closesOnBack(keypadSheet, () => keypadSheet.hide());
 const keypadOpen = () => !!keypadSheet.open;
 
 function openKeypad() {
@@ -1061,7 +1138,7 @@ function flyDigits(sources) {
   // The face's own digits wait under the clones; its colon and units fade in as the
   // digits arrive, so the time is whole the moment they land.
   els.time.classList.add('flying');
-  for (const sep of els.tMove.querySelectorAll('.d.sep, .t-period, .t-secs')) sep.animate([{ opacity: 0 }, { opacity: 1 }], { ...SPRING.slowSpatial, easing: 'ease-in' });
+  for (const sep of els.tMove.querySelectorAll('.d.sep, .t-period, .t-secs')) sep.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SPRING.slowSpatial.duration, easing: SPRING.defaultEffects.easing });
   Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => {
     els.time.classList.remove('flying');
     layer.animate([{ opacity: 1 }, { opacity: 0 }], SPRING.fastEffects).finished.finally(() => layer.remove());
@@ -1337,10 +1414,11 @@ const rename = textField('Timer name', 32);
 const renameDialog = makeDialog({
   title: 'Rename timer',
   content: [rename.field],
-  actions: [{ text: 'Cancel' }, { text: 'Save', onClick: () => saveName() }],
+  actions: [{ text: 'Cancel' }, { text: 'Save', confirm: true, onClick: () => saveName() }],
 });
 rename.input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
+    haptic('confirm');
     saveName();
     renameDialog.hide();
   }
@@ -1360,17 +1438,19 @@ function openRename() {
 
 // Focus intention: what this focus time is for, shown on the chip ("Focus · Writing").
 const intention = textField('What are you focusing on?', 40);
+intention.field.append(h('span', { slot: 'hint' }, 'Leave it empty to clear it'));
 const saveIntention = () => set('intention', intention.input.value.trim());
 const intentionDialog = makeDialog({
   title: 'Focus intention',
   content: [intention.field],
   actions: [
-    { text: 'Clear', onClick: () => set('intention', '') },
-    { text: 'Save', onClick: saveIntention },
+    { text: 'Cancel' },
+    { text: 'Save', confirm: true, onClick: saveIntention },
   ],
 });
 intention.input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
+    haptic('confirm');
     saveIntention();
     intentionDialog.hide();
   }
@@ -1387,29 +1467,51 @@ function openIntention() {
 // ---------------------------------------------------------------------------
 
 let deferredInstall = null;
-const settingsEl = h('div', { class: 'settings' });
 
-function section(title) {
-  const s = h('section', { class: 'settings__section' }, h('h3', { class: 'settings__title' }, title));
-  settingsEl.append(s);
-  return s;
+// Settings are in tabs: General (what applies everywhere) first, then one tab per mode
+// with only that mode's options. Settings opens on the current mode's tab. Inside a
+// tab, options are grouped into segmented lists (M3 Expressive lists: contained
+// items, 2px gaps, large outer and small inner corners).
+const SETTINGS_TABS = [{ id: 'general', label: 'General', icon: 'tune' }, ...MODES.map((m) => ({ id: m.id, label: m.label, icon: m.icon }))];
+const settingsTabs = h('m3e-tabs', { variant: 'primary', stretch: true, 'disable-swipe': true, class: 'settings-tabs' });
+const tabEls = {};
+const panels = {};
+for (const t of SETTINGS_TABS) {
+  tabEls[t.id] = h('m3e-tab', { for: `settings-${t.id}`, 'data-tab': t.id }, iconEl(t.icon, 'icon'), t.label);
+  settingsTabs.append(tabEls[t.id]);
+}
+for (const t of SETTINGS_TABS) {
+  panels[t.id] = h('m3e-tab-panel', { id: `settings-${t.id}`, class: 'settings__panel' });
+  settingsTabs.append(panels[t.id]);
+}
+settingsTabs.addEventListener('change', () => haptic('tap'));
+const settingsEl = h('div', { class: 'settings' }, settingsTabs);
+
+/** A titled group of settings in a tab: a segmented list. `note` explains a shared group. */
+function group(panel, title, note) {
+  const list = h('div', { class: 'settings__group', role: 'group', 'aria-label': title });
+  const g = h('section', { class: 'settings__section' }, h('h3', { class: 'settings__title' }, title, note ? h('span', { class: 'settings__shared' }, note) : null), list);
+  panels[panel].append(g);
+  list.section = g;
+  return list;
 }
 
 function labelText(label, note) {
-  return h('span', { class: 'settings__label' }, label, note ? h('span', { class: 'settings__note' }, note) : null);
+  return h('span', { class: 'settings__label' }, h('span', { class: 'settings__headline' }, label), note ? h('span', { class: 'settings__note' }, note) : null);
 }
 
+/** A list item with a trailing control. */
 function row(parent, label, control, note) {
-  const r = h('div', { class: 'settings__row' }, labelText(label, note), control);
+  const r = h('div', { class: 'settings__item settings__row' }, labelText(label, note), control);
   parent.append(r);
   return r;
 }
 
 const switches = [];
-/** A switch bound to a boolean setting; the whole row is its label. */
+/** A switch bound to a boolean setting; the whole item is its label. */
 function switchRow(parent, label, key, note) {
   const sw = h('m3e-switch', { checked: settings[key], icons: 'selected' });
-  const r = h('label', { class: 'settings__row settings__switch' }, labelText(label, note), sw);
+  const r = h('label', { class: 'settings__item settings__row settings__switch' }, labelText(label, note), sw);
   sw.addEventListener('change', () => {
     haptic('tap');
     withTransition(key, () => set(key, !!sw.checked));
@@ -1419,7 +1521,16 @@ function switchRow(parent, label, key, note) {
   return r;
 }
 
+/** A list item whose label sits above a full-width control. */
+function labelled(parent, label, control, cls) {
+  const l = h('div', { class: 'settings__label' }, h('span', { class: 'settings__headline' }, label));
+  const block = h('div', { class: `settings__item settings__block ${cls || ''}` }, l, control);
+  parent.append(block);
+  return { block, label: l.firstChild };
+}
+
 const groups = [];
+/** Two or three options: a connected button group on one line (M3: groups don't wrap). */
 function choiceBlock(parent, label, key, options, onPick) {
   const g = choiceGroup(label, options, settings[key], (v) => {
     haptic('tap');
@@ -1430,41 +1541,57 @@ function choiceBlock(parent, label, key, options, onPick) {
   return labelled(parent, label, g);
 }
 
-// Install
-const installSection = section('App');
-const installBtn = button('Install', { variant: 'filled', size: 'small', iconName: 'install_desktop' });
-installBtn.addEventListener('click', async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt();
-  const { outcome } = await deferredInstall.userChoice;
-  if (outcome === 'accepted') installSection.hidden = true;
-  deferredInstall = null;
-});
-row(installSection, 'Install Material Timer', installBtn, 'Runs in its own window, works offline');
-installSection.hidden = true;
-
-function labelled(parent, label, control, cls) {
-  const l = h('div', { class: 'settings__label' }, label);
-  const block = h('div', { class: `settings__block ${cls || ''}` }, l, control);
-  parent.append(block);
-  return { block, label: l };
+const optionLists = [];
+/** Four or more options: one list item each, the chosen one checked (M3 single-select list). */
+function optionList(parent, label, key, options, onPick) {
+  const items = options.map((o) => {
+    const it = h('button', { type: 'button', class: 'settings__item settings__option', role: 'radio', 'data-value': o.value }, labelText(o.text, o.note), iconEl('check'));
+    it.addEventListener('click', () => {
+      haptic('tap');
+      withTransition(key, () => set(key, o.value));
+      onPick?.(o.value);
+    });
+    it.addEventListener('keydown', (e) => {
+      const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const next = items[(items.indexOf(it) + d + items.length) % items.length];
+      next.focus();
+      next.click();
+    });
+    parent.append(it);
+    return it;
+  });
+  const sync = () =>
+    items.forEach((it) => {
+      const on = it.dataset.value === settings[key];
+      it.setAttribute('aria-checked', String(on));
+      it.tabIndex = on ? 0 : -1;
+    });
+  parent.setAttribute('role', 'radiogroup');
+  parent.setAttribute('aria-label', label);
+  optionLists.push(sync);
+  return items;
 }
 
 const sliders = []; // every slider, re-synced when the settings open
 
-/** A slider bound to a numeric setting; `text(v)` is its label. */
+/** A slider bound to a numeric setting; `text(v)` is its label, kept current while dragging. */
 function sliderBlock(parent, key, { min, max, step = 1, text, ariaLabel, live }) {
   const thumb = h('m3e-slider-thumb', { value: settings[key], 'aria-label': ariaLabel });
   const slider = h('m3e-slider', { min, max, step, labelled: true, class: 'settings-slider' }, thumb);
   const { block, label } = labelled(parent, text(settings[key]), slider, 'settings__slider');
   let lastV = settings[key];
   const val = () => Math.round(Number(thumb.value));
+  // M3: a slider's change takes effect at once, while it is dragged.
   thumb.addEventListener('input', () => {
     const v = val();
-    if (v !== lastV) haptic('tick');
+    if (v === lastV) return;
+    haptic('tick');
     lastV = v;
     label.textContent = text(v);
-    live?.(v);
+    if (live) live(v);
+    else set(key, v);
   });
   thumb.addEventListener('change', () => set(key, val()));
   const entry = {
@@ -1482,8 +1609,9 @@ function sliderBlock(parent, key, { min, max, step = 1, text, ariaLabel, live })
   return entry;
 }
 
-// Appearance
-const look = section('Appearance');
+// ---- General -------------------------------------------------------------------
+
+const look = group('general', 'Appearance');
 const swatches = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Colour' });
 PRESET_SEEDS.forEach((hex) => {
   const b = h('button', { type: 'button', class: 'swatch', 'data-hex': hex, title: presetName(hex), role: 'radio', 'aria-label': presetName(hex), html: icon('check') });
@@ -1495,25 +1623,20 @@ PRESET_SEEDS.forEach((hex) => {
   swatches.append(b);
 });
 const colourBlock = labelled(look, 'Colour', swatches);
-
 choiceBlock(look, 'Theme', 'theme', [
   { text: 'System', value: 'system', iconName: 'brightness_auto' },
   { text: 'Light', value: 'light', iconName: 'light_mode' },
   { text: 'Dark', value: 'dark', iconName: 'dark_mode' },
 ]);
-choiceBlock(look, 'Font', 'fontStyle', [
+choiceBlock(look, 'Typeface', 'fontStyle', [
   { text: 'Rounded', value: 'round', class: 'font-sample--round' },
   { text: 'Sharp', value: 'sharp', class: 'font-sample--sharp' },
 ]);
-const progressBlock = choiceBlock(look, 'Progress', 'progressStyle', [
-  { text: 'Fill', value: 'fill' },
-  { text: 'Wavy bar', value: 'wave' },
-]).block;
 const sizeSlider = sliderBlock(look, 'timeScale', {
   min: 70,
   max: 130,
   step: 5,
-  text: (v) => `Digit size: ${v}%`,
+  text: (v) => `Digit size · ${v}%`,
   ariaLabel: 'Digit size',
   live: (v) => {
     [document, pip.window()?.document].forEach((d) => d?.documentElement.style.setProperty('--time-scale', String(v / 100)));
@@ -1522,85 +1645,129 @@ const sizeSlider = sliderBlock(look, 'timeScale', {
 });
 sizeSlider.block.classList.add('peek-keep');
 
-// Night light
-const nightSec = section('Night light');
-switchRow(nightSec, 'Turn on at night', 'nightLight', 'A dim, warm dark theme at night, whatever the theme above');
+const nightGroup = group('general', 'Night light');
+switchRow(nightGroup, 'Dim at night', 'nightLight', 'A dark, warm, low-glare theme between the hours below, whatever the theme');
 const hourText = (hr) => `${String(hr).padStart(2, '0')}:00`;
-const nightFrom = sliderBlock(nightSec, 'nightFrom', { min: 0, max: 23, text: (v) => `From ${hourText(v)}`, ariaLabel: 'Night light starts at' });
-const nightTo = sliderBlock(nightSec, 'nightTo', { min: 0, max: 23, text: (v) => `Until ${hourText(v)}`, ariaLabel: 'Night light ends at' });
+const nightFrom = sliderBlock(nightGroup, 'nightFrom', { min: 0, max: 23, text: (v) => `Starts at ${hourText(v)}`, ariaLabel: 'Night light starts at' });
+const nightTo = sliderBlock(nightGroup, 'nightTo', { min: 0, max: 23, text: (v) => `Ends at ${hourText(v)}`, ariaLabel: 'Night light ends at' });
 
-// Focus
-const focusSec = section('Focus');
-sliderBlock(focusSec, 'focusMinutes', { min: 5, max: 90, step: 5, text: (v) => `Focus: ${v} min`, ariaLabel: 'Focus length' });
-sliderBlock(focusSec, 'shortMinutes', { min: 1, max: 30, text: (v) => `Short break: ${v} min`, ariaLabel: 'Short break length' });
-sliderBlock(focusSec, 'longMinutes', { min: 5, max: 60, step: 5, text: (v) => `Long break: ${v} min`, ariaLabel: 'Long break length' });
-sliderBlock(focusSec, 'cycleSessions', { min: 2, max: 8, text: (v) => `Long break after ${v} sessions`, ariaLabel: 'Focus sessions before a long break' });
-switchRow(focusSec, 'Start the next phase by itself', 'autoStart', 'Plays the sound once and carries on; no alarm to stop');
+const deviceGroup = group('general', 'Screen and touch');
+if ('wakeLock' in navigator) switchRow(deviceGroup, 'Keep the screen on', 'wakeLock', 'While Material Timer is open and in front');
+switchRow(deviceGroup, 'Power save', 'powerSave', 'Turns everything black but a dim time when idle. Good for OLED screens');
+const psBlock = sliderBlock(deviceGroup, 'powerSaveMinutes', { min: 1, max: 30, text: (v) => `Power save after ${v} min idle`, ariaLabel: 'Minutes before power save' }).block;
+if (hapticsAvailable && touchOnly.matches) switchRow(deviceGroup, 'Vibration', 'haptics', 'A light tap when you press, drag or swipe');
 
-// Alarm
-const alarmSec = section('Alarm');
-choiceBlock(
-  alarmSec,
-  'Sound',
-  'alarmSound',
-  sound.SOUNDS.map((o) => ({ text: o.text === 'Soft beep' ? 'Beep' : o.text, value: o.value })),
-  (v) => sound.playOnce(v, { volume: settings.alarmVolume, audio: els.alarmAudio }),
-);
-sliderBlock(alarmSec, 'alarmVolume', { min: 0, max: 100, step: 5, text: (v) => `Volume: ${v}%`, ariaLabel: 'Alarm volume' });
-switchRow(alarmSec, 'Fade in', 'alarmFade', 'Starts quiet and rises over 10 seconds. Stops by itself after a minute');
+const appGroup = group('general', 'App');
+const installBtn = button('Install', { variant: 'filled', size: 'small', iconName: 'install_desktop' });
+installBtn.addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  haptic('confirm');
+  deferredInstall.prompt();
+  const { outcome } = await deferredInstall.userChoice;
+  if (outcome === 'accepted') installSection.hidden = true;
+  deferredInstall = null;
+});
+const installSection = row(appGroup, 'Install the app', installBtn, 'Its own window, and it works offline');
+installSection.hidden = true;
+const keysRow = row(appGroup, 'Keyboard shortcuts', button('Show', { variant: 'tonal', size: 'small', iconName: 'keyboard', onClick: () => openShortcuts() }), 'Press ? at any time');
+keysRow.classList.add('settings__keys');
+panels.general.append(h('p', { class: 'settings__version' }, `Material Timer ${APP_VERSION} · Allo typeface by Josh Puckett (OFL) · Components by @m3e/web`));
 
-// Clock
-const clockSec = section('Clock');
-choiceBlock(clockSec, 'Face', 'clockFace', [
+// ---- Clock ---------------------------------------------------------------------
+
+const faceGroup = group('clock', 'Clock face');
+choiceBlock(faceGroup, 'Style', 'clockFace', [
   { text: 'Digital', value: 'digital' },
   { text: 'Analog', value: 'analog' },
 ]);
-const numbersRow = switchRow(clockSec, 'Numbers on the dial', 'analogNumbers');
-switchRow(clockSec, '24-hour time', 'clock24');
-switchRow(clockSec, 'Show seconds', 'clockSeconds');
-switchRow(clockSec, 'Show date', 'clockDate');
-switchRow(clockSec, 'Ticking sound', 'tickSound', 'A soft tick each second. Starts after your first tap or key press');
-const tickVolume = sliderBlock(clockSec, 'tickVolume', { min: 5, max: 100, step: 5, text: (v) => `Tick volume: ${v}%`, ariaLabel: 'Tick volume' });
+const numbersRow = switchRow(faceGroup, 'Numbers on the dial', 'analogNumbers');
 
-// Stopwatch indicator
-const pendSec = section('Stopwatch indicator');
-switchRow(pendSec, 'Show indicator', 'showPendulum', 'Something that keeps moving while the stopwatch runs');
-const swStyleBlock = choiceBlock(pendSec, 'Style', 'swIndicator', [
-  { text: 'Pendulum', value: 'pendulum' },
-  { text: 'Wave', value: 'wave' },
-  { text: 'Dots', value: 'dots' },
-  { text: 'Ripple', value: 'ripple' },
-]).block;
-const swIdleRow = switchRow(pendSec, 'Keep it in full-screen idle', 'showPendulumIdle', 'Stays visible when the controls hide');
+const formatGroup = group('clock', 'Time and date');
+switchRow(formatGroup, '24-hour time', 'clock24');
+switchRow(formatGroup, 'Seconds', 'clockSeconds');
+switchRow(formatGroup, 'Date', 'clockDate');
 
-// Display
-const dispSec = section('Display');
-if ('wakeLock' in navigator) switchRow(dispSec, 'Keep screen awake', 'wakeLock', 'While the app is open and visible');
-if (hapticsAvailable && touchOnly.matches) switchRow(dispSec, 'Vibration', 'haptics', 'Light taps when you touch, drag and swipe');
-switchRow(dispSec, 'Power save', 'psEnabled', 'Blacks out the screen after a while without input (OLED)');
-const psBlock = sliderBlock(dispSec, 'psMinutes', { min: 1, max: 30, text: (v) => `After ${v} min`, ariaLabel: 'Minutes before power save' }).block;
-choiceBlock(dispSec, 'Clock in other modes', 'miniClock', [
+const tickGroup = group('clock', 'Ticking');
+switchRow(tickGroup, 'Tick every second', 'tickSound', 'Starts after your first tap or key press');
+const tickVolume = sliderBlock(tickGroup, 'tickVolume', { min: 5, max: 100, step: 5, text: (v) => `Tick volume · ${v}%`, ariaLabel: 'Tick volume' });
+
+const elsewhereGroup = group('clock', 'In the other modes');
+choiceBlock(elsewhereGroup, 'Small clock above the timer', 'miniClock', [
   { text: 'Off', value: 'off' },
   { text: 'Time', value: 'time' },
   { text: 'Time and date', value: 'datetime' },
 ]);
 
-// Keyboard (devices with a mouse or trackpad)
-const keysSec = section('Keyboard');
-keysSec.classList.add('settings__keys');
-row(keysSec, 'Keyboard shortcuts', button('Shortcuts', { variant: 'tonal', size: 'small', iconName: 'keyboard', onClick: () => openShortcuts() }), 'Press ? at any time');
+// ---- Focus and Timer -------------------------------------------------------------
 
-settingsEl.append(h('div', { class: 'settings__version' }, `Material Timer ${APP_VERSION} · Allo typeface by Josh Puckett (OFL) · Components by @m3e/web`));
+const focusGroup = group('pomodoro', 'Lengths');
+sliderBlock(focusGroup, 'focusMinutes', { min: 5, max: 90, step: 5, text: (v) => `Focus · ${v} min`, ariaLabel: 'Focus length' });
+sliderBlock(focusGroup, 'shortMinutes', { min: 1, max: 30, text: (v) => `Short break · ${v} min`, ariaLabel: 'Short break length' });
+sliderBlock(focusGroup, 'longMinutes', { min: 5, max: 60, step: 5, text: (v) => `Long break · ${v} min`, ariaLabel: 'Long break length' });
+sliderBlock(focusGroup, 'cycleSessions', { min: 2, max: 8, text: (v) => `Long break after ${v} sessions`, ariaLabel: 'Focus sessions before a long break' });
+const flowGroup = group('pomodoro', 'Between phases');
+switchRow(flowGroup, 'Start the next phase automatically', 'autoStart', 'The sound plays once and the next phase begins, with no alarm to stop');
+
+// The alarm and the progress style belong to both countdowns: the same settings show
+// in the Focus and the Timer tab, and stay in step.
+const progressBlocks = [];
+function countdownGroups(panel, other) {
+  const alarmGroup = group(panel, 'Alarm', `Also used by ${other}`);
+  optionList(
+    alarmGroup,
+    'Alarm sound',
+    'alarmSound',
+    sound.SOUNDS.map((o) => ({ text: o.text, value: o.value })),
+    (v) => sound.playOnce(v, { volume: settings.alarmVolume, audio: els.alarmAudio }),
+  );
+  sliderBlock(alarmGroup, 'alarmVolume', { min: 0, max: 100, step: 5, text: (v) => `Volume · ${v}%`, ariaLabel: 'Alarm volume' });
+  switchRow(alarmGroup, 'Fade in', 'alarmFade', 'Starts quiet and rises over 10 seconds. Stops by itself after a minute');
+  const progress = group(panel, 'Progress', `Also used by ${other}`);
+  choiceBlock(progress, 'Show time passing as', 'progressStyle', [
+    { text: 'Fill', value: 'fill' },
+    { text: 'Wavy bar', value: 'wave' },
+  ]);
+  progressBlocks.push(progress.section);
+}
+countdownGroups('pomodoro', 'Timer');
+
+const quickGroup = group('custom', 'Quick timers');
+const clearRecents = button('Clear', {
+  variant: 'tonal',
+  size: 'small',
+  iconName: 'history',
+  onClick: () => {
+    haptic('confirm');
+    set('recentTimers', []);
+    buildPresets();
+  },
+});
+row(quickGroup, 'Recent timers', clearRecents, 'Your last three timers show next to the presets');
+countdownGroups('custom', 'Focus');
+
+// ---- Stopwatch -----------------------------------------------------------------
+
+const swGroup = group('stopwatch', 'Indicator');
+switchRow(swGroup, 'Show an indicator', 'swIndicatorOn', 'Something that keeps moving while the stopwatch runs');
+const swStyleItems = optionList(swGroup, 'Indicator style', 'swIndicator', [
+  { text: 'Pendulum', value: 'pendulum' },
+  { text: 'Wave', value: 'wave' },
+  { text: 'Dots', value: 'dots', note: 'One dot for each second of the minute' },
+  { text: 'Ripple', value: 'ripple' },
+]);
+const swIdleRow = switchRow(swGroup, 'Keep it in full screen', 'swIndicatorIdle', 'Stays when the controls fade away');
 
 // Compact: an M3 bottom sheet, dragged by its handle or swiped down to close.
 const settingsSheet = h('m3e-bottom-sheet', { modal: true, handle: true, hideable: true, detents: 'half full', detent: 1, class: 'app-sheet settings-sheet', 'handle-label': 'Drag to resize or close' }, h('h2', { slot: 'header', class: 'sheet-title' }, 'Settings'));
 document.body.append(settingsSheet);
 
 // ≥600px: a modal side sheet on the leading edge, next to the rail's Settings button.
-const sideClose = iconButton('close', 'Close settings', { onClick: () => closeSide() });
+const sideClose = iconButton('close', 'Close settings', { onClick: () => (haptic('tap'), closeSide()) });
 const sideBody = h('div', { class: 'side-sheet__body' });
 const settingsSide = h('dialog', { class: 'side-sheet', 'aria-labelledby': 'side-title' }, h('header', { class: 'side-sheet__header' }, h('h2', { id: 'side-title' }, 'Settings'), sideClose), sideBody);
 document.body.append(settingsSide);
+closesOnBack(settingsSheet, () => settingsSheet.hide());
+closesOnBack(settingsSide, () => closeSide(), { opened: 'mt-open', closed: 'close' });
 settingsSide.addEventListener('cancel', (e) => {
   e.preventDefault();
   closeSide();
@@ -1636,21 +1803,27 @@ function syncSettingsUI() {
   colourBlock.label.textContent = `Colour · ${presetName(settings.seed.toLowerCase())}`;
   switches.forEach(({ sw, key }) => sw.checked !== settings[key] && (sw.checked = settings[key]));
   groups.forEach(({ g, key }) => g.setValue(settings[key]));
-  // Rows that depend on a switch or a choice expand and collapse (seen, not snapped).
+  optionLists.forEach((sync) => sync());
+  // Items that depend on a switch or a choice expand and collapse (seen, not snapped).
   const show = (el, on) => (settingsUiReady ? reveal(el, on) : (el.hidden = !on));
-  show(psBlock, settings.psEnabled);
+  show(psBlock, settings.powerSave);
   show(nightFrom.block, settings.nightLight);
   show(nightTo.block, settings.nightLight);
   show(numbersRow, settings.clockFace === 'analog');
-  show(swStyleBlock, settings.showPendulum);
-  show(swIdleRow, settings.showPendulum);
+  swStyleItems.forEach((it) => show(it, settings.swIndicatorOn));
+  show(swIdleRow, settings.swIndicatorOn);
   show(tickVolume.block, settings.tickSound);
-  progressBlock.hidden = isCompact();
+  // The wavy bar is for wider windows; compact ones always use the fill.
+  progressBlocks.forEach((g) => (g.hidden = isCompact()));
+  clearRecents.disabled = !(settings.recentTimers || []).length;
   sliders.forEach((sl) => sl.sync());
   settingsUiReady = true;
 }
 
+/** Opens Settings on the tab for the mode in use. */
 function openSettings() {
+  const tab = tabEls[state.mode] || tabEls.general;
+  if (!tab.selected) tab.selected = true;
   syncSettingsUI();
   if (isCompact()) {
     settingsSheet.append(settingsEl);
@@ -1658,6 +1831,7 @@ function openSettings() {
   } else {
     sideBody.append(settingsEl);
     settingsSide.showModal();
+    settingsSide.dispatchEvent(new Event('mt-open'));
   }
 }
 
@@ -1679,7 +1853,7 @@ sizeSlider.slider.addEventListener('pointerdown', (e) => {
 
 // Changes that alter the face (colour, theme, font, clock face…) cross-fade and morph
 // with a view transition instead of snapping, where the browser has them.
-const TRANSITION_KEYS = new Set(['seed', 'theme', 'fontStyle', 'clockFace', 'analogNumbers', 'clock24', 'clockSeconds', 'clockDate', 'miniClock', 'swIndicator', 'showPendulum', 'progressStyle', 'nightLight']);
+const TRANSITION_KEYS = new Set(['seed', 'theme', 'fontStyle', 'clockFace', 'analogNumbers', 'clock24', 'clockSeconds', 'clockDate', 'miniClock', 'swIndicator', 'swIndicatorOn', 'progressStyle', 'nightLight']);
 let viewTransition = null;
 function withTransition(key, fn) {
   if (!TRANSITION_KEYS.has(key) || !document.startViewTransition || reducedMotion() || pip.window() || document.hidden) return fn();
@@ -1767,22 +1941,26 @@ function enterPowerSave() {
 function resetIdle() {
   wakeUp();
   clearTimeout(psTimer);
-  if (settings.psEnabled) psTimer = setTimeout(enterPowerSave, settings.psMinutes * 60000);
+  if (settings.powerSave) psTimer = setTimeout(enterPowerSave, settings.powerSaveMinutes * 60000);
 }
 
-document.addEventListener(
-  'pointerdown',
-  (e) => {
-    if (psActive) {
-      // the first touch only wakes the screen
-      e.preventDefault();
-      e.stopPropagation();
-      resetIdle();
-    }
-  },
-  true,
-);
-['pointermove', 'keydown', 'wheel'].forEach((ev) => document.addEventListener(ev, resetIdle, { passive: true }));
+/** Input on a document (the page, or the PiP window's) counts as activity. */
+function watchIdle(doc) {
+  doc.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (psActive) {
+        // the first touch only wakes the screen
+        e.preventDefault();
+        e.stopPropagation();
+        resetIdle();
+      }
+    },
+    true,
+  );
+  ['pointermove', 'keydown', 'wheel'].forEach((ev) => doc.addEventListener(ev, resetIdle, { passive: true }));
+}
+watchIdle(document);
 
 let wakeLock = null;
 async function syncWakeLock() {
@@ -1925,7 +2103,14 @@ const pip = createPiP({
   },
   onChange: (open, win) => {
     document.body.classList.toggle('pip-open', open && !!win);
-    if (win) win.addEventListener('keydown', onKey);
+    if (win) {
+      // Shortcuts, power save and the input type also work in the PiP window: the
+      // tab behind it may be hidden, and would otherwise black out while in use.
+      win.addEventListener('keydown', onKey);
+      trackInput(win.document);
+      watchIdle(win.document);
+      resetIdle();
+    }
     // Smaller controls in the small window.
     const inWin = open && !!win;
     playBtn.setAttribute('size', inWin ? 'medium' : playSize());
@@ -1999,9 +2184,9 @@ const DURATION_KEYS = new Set(['focusMinutes', 'shortMinutes', 'longMinutes', 'c
 const QUIET_KEYS = new Set(['lastMode', 'recentTimers', 'customSeconds', 'customName', 'tickVolume']);
 
 onChange((key, value) => {
-  if (key === 'psEnabled' || key === 'psMinutes') resetIdle();
+  if (key === 'powerSave' || key === 'powerSaveMinutes') resetIdle();
   if (key === 'wakeLock') syncWakeLock();
-  if (key === 'showPendulumIdle') document.body.dataset.pendulumIdle = String(value);
+  if (key === 'swIndicatorIdle') document.body.dataset.swIdle = String(value);
   if (key === 'tickSound' || key === 'tickVolume') {
     sound.unlock(); // the switch itself is a gesture
     syncTicking();
@@ -2047,7 +2232,7 @@ window.addEventListener('appinstalled', () => {
 // Boot
 // ---------------------------------------------------------------------------
 
-document.body.dataset.pendulumIdle = String(settings.showPendulumIdle);
+document.body.dataset.swIdle = String(settings.swIndicatorIdle);
 
 // A link (bookmark, shortcut, shared URL) wins over the last mode used. It never
 // starts a timer: sound needs a user gesture first.

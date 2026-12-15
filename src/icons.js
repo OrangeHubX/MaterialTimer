@@ -25,6 +25,8 @@ import rounded_backspace from '@material-symbols/svg-400/rounded/backspace.svg';
 import rounded_notifications_active_fill from '@material-symbols/svg-400/rounded/notifications_active-fill.svg';
 import rounded_edit from '@material-symbols/svg-400/rounded/edit.svg';
 import rounded_check from '@material-symbols/svg-400/rounded/check.svg';
+import rounded_tune from '@material-symbols/svg-400/rounded/tune.svg';
+import rounded_history from '@material-symbols/svg-400/rounded/history.svg';
 import rounded_install_desktop from '@material-symbols/svg-400/rounded/install_desktop.svg';
 import rounded_dark_mode from '@material-symbols/svg-400/rounded/dark_mode.svg';
 import rounded_light_mode from '@material-symbols/svg-400/rounded/light_mode.svg';
@@ -57,6 +59,8 @@ import sharp_backspace from '@material-symbols/svg-400/sharp/backspace.svg';
 import sharp_notifications_active_fill from '@material-symbols/svg-400/sharp/notifications_active-fill.svg';
 import sharp_edit from '@material-symbols/svg-400/sharp/edit.svg';
 import sharp_check from '@material-symbols/svg-400/sharp/check.svg';
+import sharp_tune from '@material-symbols/svg-400/sharp/tune.svg';
+import sharp_history from '@material-symbols/svg-400/sharp/history.svg';
 import sharp_install_desktop from '@material-symbols/svg-400/sharp/install_desktop.svg';
 import sharp_dark_mode from '@material-symbols/svg-400/sharp/dark_mode.svg';
 import sharp_light_mode from '@material-symbols/svg-400/sharp/light_mode.svg';
@@ -91,6 +95,8 @@ const rounded = {
   'notifications_active-fill': rounded_notifications_active_fill,
   'edit': rounded_edit,
   'check': rounded_check,
+  'tune': rounded_tune,
+  'history': rounded_history,
   'install_desktop': rounded_install_desktop,
   'dark_mode': rounded_dark_mode,
   'light_mode': rounded_light_mode,
@@ -125,6 +131,8 @@ const sharp = {
   'notifications_active-fill': sharp_notifications_active_fill,
   'edit': sharp_edit,
   'check': sharp_check,
+  'tune': sharp_tune,
+  'history': sharp_history,
   'install_desktop': sharp_install_desktop,
   'dark_mode': sharp_dark_mode,
   'light_mode': sharp_light_mode,

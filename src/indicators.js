@@ -52,7 +52,7 @@ export function createIndicators(el, { kind, visible, running, elapsedMs, paused
 
   function drawWave(ms) {
     const win = wave.ownerDocument.defaultView || window;
-    const dpr = Math.min(2, win.devicePixelRatio || 1);
+    const dpr = Math.min(3, win.devicePixelRatio || 1);
     const w = wave.clientWidth;
     const hgt = wave.clientHeight;
     if (!w) return;

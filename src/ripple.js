@@ -115,7 +115,7 @@ export function createRipple(canvas) {
 
   function size() {
     const win = canvas.ownerDocument.defaultView || window;
-    const dpr = Math.min(2, win.devicePixelRatio || 1);
+    const dpr = Math.min(3, win.devicePixelRatio || 1);
     const w = Math.round(canvas.clientWidth * dpr);
     const hgt = Math.round(canvas.clientHeight * dpr);
     if (w && (canvas.width !== w || canvas.height !== hgt)) {

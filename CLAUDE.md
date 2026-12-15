@@ -6,17 +6,32 @@ Material Timer is a PWA desk clock, Pomodoro timer, countdown and stopwatch in *
 - the M3 Expressive rules this app follows (springs, shapes, colour roles, component specs), with their sources;
 - the m3e specifics.
 
-Update it when you learn something new about M3E or m3e.
+Update it when you learn something new about M3E or m3e. m3.material.io renders client-side: read it in a real browser (Claude in Chrome), not with a plain fetch.
+
+## Design rules (the short version of the doc)
+
+- **Motion:** springs only, from the tokens (`--spring-*` in CSS, `SPRING` in JS). Spatial springs move things; effects springs fade and recolour. Fast is for small things, default for most, slow for full-screen. No hard-coded `0.3s` or `ease-out`.
+- **Colour:** every foreground uses the `on-*` role of the surface under it. Text needs 4.5:1, non-text and clustered buttons 3:1. Add each new pair to `PAIRS`: the build fails on low contrast.
+- **Type:** M3 roles only (display, headline, title, body, label), with tabular figures for times. Use emphasized (weight 500+) for selected and committing elements.
+- **Shape:** the corner scale only (4/8/12/16/20/28/32/48/full). Grouped items get large outer and small inner corners.
+- **Components:**
+  - connected button groups for 2–3 options, on one line, spanning their container;
+  - a single-select list for four or more;
+  - dialogs: at most two text-button actions, confirm at the trailing edge;
+  - the side sheet on the trailing edge;
+  - labels never truncated.
+- **Haptics:** by level from `haptics.js`, matched to importance (see the doc). Every control that does something gives feedback.
+- **Back** closes the top sheet or dialog (`closesOnBack()`). Register every new overlay.
 
 ## Build
 
-- `npm ci`, then `npm run build` → `dist/` (esbuild, `scripts/build.mjs`). `npm run dev` watches and serves on :8080.
+- `npm ci`, then `npm run build` → `dist/` (esbuild, `scripts/build.mjs`). `npm run dev` watches and serves on :8080. The build runs on Windows too: paths come from `fileURLToPath`, and output paths are turned to forward slashes for the asset regexes and the service worker's precache list.
 - The build:
   - bundles `src/main.js` and the CSS it imports into `dist/assets/app-[hash].{js,css}`;
   - copies `public/`;
   - fills `%APP_CSS%`, `%APP_JS%` and `%APP_VERSION%` into `src/index.html`;
   - writes the service worker's precache list and cache version into `dist/sw.js`.
-- The version comes from `package.json` (`3.0.0` → `v3.0`), injected as `__APP_VERSION__`.
+- The version comes from `package.json` (`3.1.0` → `v3.1`), injected as `__APP_VERSION__`.
 - Colour schemes are generated at build time by `scripts/schemes.mjs`, from `material/theme/2025` (M3 2025 colour spec, tonal-spot variant). They are injected as `__SCHEMES__` (`{ names, schemes, night }`), so no colour library ships.
   - The `material` package stays a dependency for this, and for `materialShapePath` in `analog.js` (tree-shaken, about 9 KB).
   - Its UI components are no longer used.
@@ -36,24 +51,24 @@ Update it when you learn something new about M3E or m3e.
 
 | File | What it does |
 |---|---|
-| `index.html` | Page shell; `@font-face` rules for Allo; pre-paint script for font and dark mode |
+| `index.html` | Page shell; `@font-face` rules for Allo; pre-paint script for font and dark mode; `<meta name="darkreader-lock">` (the app has its own dark themes: Dark Reader recoloured the dial, hands and state layers) |
 | `shady.js` | **Must be `main.js`'s first import.** Sets `window.ShadyCSS = { nativeShadow: false }` so Lit puts component styles in `<style>` tags instead of adoptedStyleSheets, which are lost when `#face` moves into the PiP window. Relies on a Lit internal: after any Lit/m3e upgrade, open PiP and check the controls are styled |
 | `m3e.js` | The `@m3e/web` modules in use. Import only what you use (the library is about 528 KB minified) |
 | `ui.js` | DOM helpers: `h()`, `iconEl()`, `iconButton()`, `button()`, `choiceGroup()` (connected button group with one required selection), `SPRING` (the M3E springs for WAAPI), `reducedMotion()`, `reveal(el, show)` (animated height and opacity, reversible mid-way) |
-| `main.js` | All UI: rendering, ticking, alarm, dialogs, settings, full screen, power save, wake lock, shortcuts, PiP wiring, layout measurement, keypad flight |
+| `main.js` | All UI: rendering, ticking, alarm, dialogs, settings, full screen, power save, wake lock, shortcuts, PiP wiring, layout measurement, keypad flight, back handling |
 | `digits.js` | Rolling digits. Each character is a cell. A changed digit rolls in on the fast spatial spring: down for a countdown, up for count-up and the clock. The same cells are built in both colour layers (`.t-wrap`, `.t-over`), so they roll in sync |
 | `engine.js` | Timer state. **Timestamp-based** (`endAt`, `swStartAt`): the display is derived from `Date.now()`, never decremented per tick |
 | `pendulum.js` | Stopwatch pendulum. **Frozen design**: the user asked to keep it exactly as in v1.5. Only its colours come from tokens |
-| `indicators.js` | The other stopwatch indicators (Settings → Stopwatch indicator → Style, key `swIndicator`). All are drawn from elapsed time on the face window's frames, like the pendulum. `showPendulum` still switches the indicator on and off |
+| `indicators.js` | The other stopwatch indicators (Settings → Stopwatch → Indicator, key `swIndicator`). All are drawn from elapsed time on the face window's frames, like the pendulum. `swIndicatorOn` switches the indicator on and off |
 | `ripple.js` | The Ripple indicator: a WebGL fragment shader (ring, turbulence wobble, per-pixel grain, sparkles), with a 2D-canvas fallback |
 | `haptics.js` | Named haptic levels on the Vibration API, a 35 ms throttle, and the iOS 18 `<input type=checkbox switch>` workaround where there is no Vibration API (unverified on devices) |
 | `url.js` | Bookmarkable state: parses `?mode= / ?t= / name / focus / short / long / sessions`, and keeps the address bar current with `replaceState`. Links never auto-start |
 | `sound.js` | Alarm sounds: Web Audio chime, marimba and beep, plus the Classic mp3. A whole 60 s ring is scheduled on the audio clock up front. `unlock()` runs on the first gesture. `ticking()` keeps Clock-mode ticks scheduled about 1.5 s ahead, aligned to wall-clock seconds |
 | `favicon.js` | Live tab icon: a canvas ring with the minutes left, redrawn only when it changes |
 | `analog.js` | Analog face (see "Analog face" under Rules) |
-| `pip.js` | Document Picture-in-Picture (moves `#face` into the PiP window), plus a canvas → video PiP fallback with Media Session controls |
+| `pip.js` | Document Picture-in-Picture (moves `#face` into the PiP window, with copies of the page's styles and the Dark Reader lock), plus a canvas → video PiP fallback with Media Session controls |
 | `theme.js` | Applies the scheme, light/dark/system and font style to the page and to the PiP document. `setChromeColor('surface' \| 'break' \| 'black')` sets `meta theme-color` (the browser's own toolbar) |
-| `settings.js` | localStorage settings, with types (`BOOL`, `NUM` with ranges, `JSON_KEYS`). See "Settings migrations" under Rules |
+| `settings.js` | localStorage settings, with types (`BOOL`, `NUM` with ranges, `JSON_KEYS`). See "Settings keys" under Rules |
 | `icons.js` | Material Symbols SVGs (rounded + sharp) as an in-page `<symbol>` sprite; `icon(name)` returns `<svg><use href="#i-name">`. The outer viewBox must start at 0 (`0 0 24 24`), or the symbol renders out of view |
 | `styles/app.css` | Layout, M3E spring and shape tokens, break and power-save states, m3e overrides |
 
@@ -72,7 +87,7 @@ The indicators in `indicators.js`:
   - Progress is **always the full-screen fill**.
   - A `ResizeObserver` measures the top bar and the nav bar into `--top-room` / `--bottom-room` on `:root`. `#face-inner` pads by them, so the time is centred in the space between the bars; the snackbar sits above the nav with them.
 - **≥ 600px:**
-  - navigation rail; Settings is a modal side sheet (`.side-sheet`, a native `<dialog>`, because m3e has no side sheet);
+  - navigation rail; Settings is a modal side sheet on the **trailing (right) edge** (`.side-sheet`, a native `<dialog>`, because m3e has no side sheet);
   - the Fill or Wavy bar setting applies.
 - **Face layout:**
   - `#face-inner` is a three-row grid (`#face-top`, `#face-mid`, `#face-bottom`, rows `1fr auto 1fr`), so the time sits at the centre.
@@ -91,6 +106,7 @@ The indicators in `indicators.js`:
   - Tests read `#time .t-wrap` (plain time text) or `#time`'s `aria-label`, because `#time` also holds the in-place editor (`.t-edit`).
   - Call `digits.reset()` when the time jumps for a non-tick reason (mode switch, new time), so it doesn't roll.
 - **Colour on colour:** every foreground uses the `on-*` role of the surface under it.
+  - Tonal buttons on the face (reset, skip, ±) get `.over-fill` once the fill's edge passes their centre (`controlsOverFill()`, called from `splitOverFill()`, with one timer waiting for the next crossing). Their container then takes `--c-on-fill`, because a tonal container is about the fill's own tone (1.0–1.6:1).
 - **Breaks:**
   - Breaks switch the face to the break surface and accent.
   - Inside `#face-inner`, and in the bars (`body[data-phase]`), the primary roles are remapped to tertiary and secondary-container to break-tonal.
@@ -101,7 +117,7 @@ The indicators in `indicators.js`:
   - It closes the settings sheet, the side sheet, the keypad, the dialogs and the snackbar, and sets `meta theme-color` to `#000` (`syncChromeColor()`).
   - Only the dim time remains.
 - **Progress fill:**
-  - `#progress-fill` is face-sized and moved with `transform: translateY()`.
+  - `#progress-fill` is face-sized and moved with `transform: translateY()`. It has no `will-change`: a permanent layer clipped by the face's rounded corners renders jagged on Windows. At rest its position is snapped to device pixels, as is `--split`.
   - While running, one linear animation over the remaining time carries it to the end.
   - `syncFill()`, called from `render()`, sets its exact position on any state change.
   - Call `springFill()` before `render()` to ease a jump with a spring.
@@ -112,10 +128,23 @@ The indicators in `indicators.js`:
   - Build each one once with `makeDialog()` (`m3e-dialog`, header slot, fixed action buttons).
   - `show()` and `hide()` return promises.
   - Dialogs are centred modals on every screen size.
+- **Back:** `closesOnBack(el, close)` gives each open sheet or dialog a history entry, so Back (Android's gesture, the browser button) closes it instead of leaving the app. Closing it any other way pops the entry. `makeDialog()` registers its dialogs; the keypad and both settings containers are registered too.
 - **Sheets:**
   - m3e's bottom sheet handles drag-to-dismiss.
   - The keypad uses `detents="fit"` (without detents it opens at about half height and scrolls); Settings uses `half full`.
   - While the Digit size slider is dragged by touch on a compact screen, the settings sheet gets `.peek`: the surface and scrim go transparent and only that slider stays, as a card, so the digits show behind it.
+- **Settings structure:**
+  - `m3e-tabs` with General first, then Clock, Focus, Timer and Stopwatch. `openSettings()` selects the current mode's tab.
+  - General is for what applies everywhere: appearance, night light, screen and touch, the app.
+  - A mode's tab holds only that mode's options.
+  - The alarm and the progress style serve both countdowns. They appear in the Focus and the Timer tab (`countdownGroups()`), bound to the same keys, marked "Also used by …".
+  - Each tab is made of `group(panel, title, note)` segmented lists. The item builders are:
+    - `switchRow`: a boolean setting;
+    - `choiceBlock`: 2–3 options, as a connected group on one line;
+    - `optionList`: 4 or more options, as single-select list items;
+    - `sliderBlock`: applies while dragging;
+    - `row`: a trailing button.
+  - All of them are re-synced by `syncSettingsUI()`.
 - **Settings motion:**
   - Rows that depend on another setting appear and disappear with `reveal()`.
   - Settings that change the face (`TRANSITION_KEYS`) apply inside `document.startViewTransition()` where supported.
@@ -137,16 +166,21 @@ The indicators in `indicators.js`:
   - The dial is `materialShapePath('cookie12Sided')`, with optional numerals; the hands turn by the shortest way.
   - Each hand has an invisible wide `.a-grab` line on top to drag it (pointer capture); on release it springs back to the time.
   - **Hands turn through the SVG `transform` attribute with a JS spring, never a CSS transform/transition.** Chrome gives a CSS-transformed SVG element its own compositor layer, and where the GPU compositor skips layer-edge anti-aliasing (Windows) the hands' long sides come out jagged.
-- **Settings migrations:**
-  - v1.x keys (`seed`, `theme`, `showPendulum`, `showPendulumIdle`, `psEnabled`, `psMinutes`) are read unchanged.
-  - Old seeds map to the nearest warm preset (`SEED_MIGRATION`).
-  - `swIndicator: 'breath'` becomes `'ripple'`.
+- **Settings keys:**
+  - v3.1 renamed the last v1.x keys: `showPendulum` → `swIndicatorOn`, `showPendulumIdle` → `swIndicatorIdle`, `psEnabled` → `powerSave`, `psMinutes` → `powerSaveMinutes`.
+  - `RENAMED` in `settings.js` moves a stored value once and deletes the old key.
+  - Pre-redesign seeds and `'breath'` are no longer mapped: an unknown seed falls back to the first preset, and an unknown indicator to the pendulum.
 - **Adding an icon:** add its name to the list in `src/icons.js`, in both the rounded and the sharp imports, and to the two maps.
 - **Fonts:** `public/fonts/allo-{round,sharp}-{latin,cyrillic}.woff2` are generated by `scripts/subset-font.py` and committed. `ROND` is pinned to 100 or 0; `wght` and `opsz` stay variable.
 
 ## Checking changes
 
-There is no test runner in the repo. Serve `dist/` and drive it with Playwright (Chromium is preinstalled in cloud sessions).
+There is no test runner in the repo.
+- **Local sessions:** `npm run dev`, then drive `http://localhost:8080` with Claude in Chrome.
+  - The tool can't capture the real Document PiP window. To see PiP, stub `documentPictureInPicture.requestWindow` to return a 480×270 same-origin `<iframe>`'s `contentWindow`, and screenshot it. Removing the iframe fires `pagehide` and brings the face home.
+  - For a 360px phone, load the app in a 360×780 iframe: Chrome windows don't go below about 500px.
+  - The zoom action doesn't magnify. Save a screenshot to disk and upscale crops with Pillow (nearest neighbour) to judge anti-aliasing.
+- **Cloud sessions:** serve `dist/` and drive it with Playwright (Chromium is preinstalled).
 
 - Use `page.clock` for timer accuracy, and real time for CSS and m3e animations, which `page.clock` doesn't drive.
 - To test PiP in headless Chromium, stub `documentPictureInPicture.requestWindow` with `window.open` (and set `documentPictureInPicture.window`).
