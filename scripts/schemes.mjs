@@ -61,6 +61,12 @@ export const PAIRS = [
   ['primary-container', 'on-primary-container', 4.5, 'icons of tonal buttons over the fill'],
   ['on-surface', 'surface-container-high', 4.5, 'lap rows'],
   ['on-error-container', 'error-container', 4.5, 'slowest lap label'],
+  ['secondary', 'surface-container', 3, 'Insights bars short of the goal'],
+  ['primary', 'surface-container', 3, 'Insights bars that hit the goal, intention bars, tile icons'],
+  ['on-surface-variant', 'surface-container', 3, 'Insights goal line'],
+  ['on-secondary-container', 'secondary-container', 4.5, "Insights today's day label, log icons"],
+  ['on-primary-container', 'primary-container', 4.5, 'Insights week card'],
+  ['primary', 'primary-container', 3, 'Insights week progress'],
 ];
 
 /** Night light draws the digits in on-surface-variant, dimmer than on-surface. */

@@ -20,6 +20,8 @@ import { readUrl, queryFor, writeUrl, linkFor, durationLabel } from './url.js';
 import { drawFavicon, clearFavicon } from './favicon.js';
 import { createAnalog } from './analog.js';
 import { createDigits } from './digits.js';
+import * as hist from './history.js'; // not `history`: that is window.history
+import { createInsights } from './insights.js';
 import { h, iconEl, iconButton, button, choiceGroup, reveal, SPRING, reducedMotion } from './ui.js';
 
 const APP_VERSION = __APP_VERSION__;
@@ -173,26 +175,26 @@ function rememberTimer(secs, name) {
 }
 buildPresets();
 
-// Today's focus: completed Focus phases and minutes, reset when the local date changes.
-const todayKey = (now = new Date()) =>
-  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-function todayStats() {
-  const s = settings.stats;
-  return s && s.date === todayKey() ? s : { date: todayKey(), sessions: 0, minutes: 0 };
-}
-
-function countFocus(minutes) {
-  const s = todayStats();
-  set('stats', { date: s.date, sessions: s.sessions + 1, minutes: s.minutes + minutes });
-}
+// Today's focus, from the history store (Insights): completed Focus phases and minutes.
+// v3.1 kept it in the `stats` setting; that moves into the history once.
+hist.importToday(settings.stats);
 
 function renderToday() {
-  const s = todayStats();
-  const hrs = Math.floor(s.minutes / 60);
-  const m = Math.round(s.minutes % 60);
+  const key = hist.dayKey();
+  const n = hist.sessionsOn(key);
+  const mins = Math.floor(hist.secondsOn(key, 'focus') / 60);
+  const hrs = Math.floor(mins / 60);
+  const m = mins % 60;
   const time = [hrs && `${hrs} h`, (m || !hrs) && `${m} min`].filter(Boolean).join(' ');
-  els.today.textContent = s.sessions ? `Today: ${s.sessions} ${s.sessions === 1 ? 'session' : 'sessions'} · ${time}` : '';
+  els.today.textContent = n ? `Today: ${n} ${n === 1 ? 'session' : 'sessions'} · ${time}` : '';
+}
+
+/** Tells the history what runs now (Focus phases, the timer, the stopwatch; not breaks). */
+function trackHistory() {
+  const m = state.mode;
+  const kind = !state.running ? null : m === 'pomodoro' ? (state.isBreak ? null : 'focus') : m === 'custom' ? 'timer' : m === 'stopwatch' ? 'stopwatch' : null;
+  const intent = kind === 'focus' ? settings.intention || '' : '';
+  hist.track(kind, { label: kind === 'timer' ? state.customName : intent, intent, until: kind === 'focus' || kind === 'timer' ? state.endAt : Infinity });
 }
 
 // Stopwatch indicator: the pendulum, or one of the others (indicators.js).
@@ -284,10 +286,19 @@ function navItems() {
   return MODES.map((m) => {
     const item = h('m3e-nav-item', { 'data-mode': m.id }, iconEl(m.icon, 'icon'), iconEl(`${m.icon}-fill`, 'selected-icon'), m.label);
     // The bar selects the item itself; render() puts it back if the switch is refused.
-    item.addEventListener('click', () => trySwitchMode(m.id));
+    item.addEventListener('click', () => {
+      closeInsights();
+      trySwitchMode(m.id);
+    });
     return item;
-  });
+  }).concat(insightsNavItem());
 }
+function insightsNavItem() {
+  const item = h('m3e-nav-item', { 'data-mode': 'insights' }, iconEl('bar_chart', 'icon'), iconEl('bar_chart-fill', 'selected-icon'), 'Insights');
+  item.addEventListener('click', () => openInsights());
+  return item;
+}
+let insightsOn = false; // Insights covers the face (openInsights)
 const rail = h('m3e-nav-rail', { 'aria-label': 'Modes' }, ...navItems());
 const bottomNav = h('m3e-nav-bar', { mode: 'compact', 'aria-label': 'Modes' }, ...navItems());
 els.bottomNav.append(bottomNav);
@@ -629,6 +640,7 @@ function renderFavicon(now, p) {
 }
 
 function render() {
+  trackHistory();
   const mode = state.mode;
   const countdown = engine.isCountdown();
   const root = document.body;
@@ -704,8 +716,8 @@ function render() {
   });
   els.sessions.setAttribute('aria-label', `Focus session ${Math.min(cur + 1, cycle)} of ${cycle}`);
 
-  setNavActive(rail, mode);
-  setNavActive(bottomNav, mode);
+  setNavActive(rail, insightsOn ? 'insights' : mode);
+  setNavActive(bottomNav, insightsOn ? 'insights' : mode);
 
   writeUrl(currentQuery());
   pendulum.sync();
@@ -899,7 +911,7 @@ function complete() {
   const finishedFocus = state.mode === 'pomodoro' && !state.isBreak;
   engine.pause();
   state.remaining = 0;
-  if (finishedFocus) countFocus(state.phaseTotal / 60);
+  if (finishedFocus) hist.countSession('focus');
   scheduleCompletion();
   wakeUp();
   if (state.mode === 'pomodoro' && settings.autoStart) {
@@ -946,6 +958,7 @@ const alarm = h('div', { id: 'alarm', role: 'alertdialog', 'aria-modal': 'true',
 els.face.append(alarm);
 
 function openAlarm() {
+  closeInsights(); // the alarm is on the face
   alarmOpen = true;
   sound.stopTicking();
   alarmTitle.textContent = doneTitle();
@@ -1104,6 +1117,48 @@ function makeDialog({ title, content, actions, cls }) {
   dialogs.push(dlg);
   closesOnBack(dlg, () => dlg.hide());
   return dlg;
+}
+
+// ---------------------------------------------------------------------------
+// Insights (insights.js): a fifth destination over the face, which keeps running
+// underneath. Back, Esc or a mode closes it. Fade through, as M3 asks between
+// top-level destinations.
+// ---------------------------------------------------------------------------
+
+const insights = createInsights({ makeDialog });
+els.stage.append(insights.element);
+closesOnBack(insights.element, () => closeInsights());
+
+function fadeIn(el) {
+  if (reducedMotion()) return;
+  el.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: SPRING.defaultEffects.easing });
+}
+
+function openInsights() {
+  if (insightsOn) return render();
+  haptic('tap');
+  if (timeEdit.open) closeTimeEdit();
+  insightsOn = true;
+  document.body.classList.add('insights-on');
+  els.face.inert = true;
+  els.placeholder.inert = true;
+  insights.show();
+  fadeIn(insights.element);
+  insights.element.dispatchEvent(new Event('opened'));
+  insights.element.focus({ preventScroll: true });
+  render();
+}
+
+function closeInsights() {
+  if (!insightsOn) return;
+  insightsOn = false;
+  insights.hide();
+  document.body.classList.remove('insights-on');
+  els.face.inert = false;
+  els.placeholder.inert = false;
+  fadeIn(pip.window() ? els.placeholder : els.face);
+  insights.element.dispatchEvent(new Event('closed'));
+  render();
 }
 
 // Switching modes while a timer is set asks first. While this dialog is open,
@@ -1863,6 +1918,23 @@ const installSection = row(appGroup, 'Install the app', installBtn, 'Its own win
 installSection.hidden = true;
 const keysRow = row(appGroup, 'Keyboard shortcuts', button('Show', { variant: 'tonal', size: 'small', iconName: 'keyboard', onClick: () => openShortcuts() }), 'Press ? at any time');
 keysRow.classList.add('settings__keys');
+const clearHistoryDialog = makeDialog({
+  title: 'Clear history?',
+  content: [h('p', { class: 'dialog-text' }, "Insights forgets every day and session it has recorded, and today's count starts again. This can't be undone. Your daily goals stay.")],
+  actions: [
+    { text: 'Cancel' },
+    {
+      text: 'Clear',
+      confirm: true,
+      onClick: () => {
+        hist.clear();
+        render();
+        snack('History cleared');
+      },
+    },
+  ],
+});
+row(appGroup, 'Clear history', button('Clear', { variant: 'tonal', size: 'small', iconName: 'delete', onClick: () => clearHistoryDialog.show() }), 'Every day and session in Insights');
 panels.general.append(h('p', { class: 'settings__version' }, `Material Timer ${APP_VERSION} · Allo typeface by Josh Puckett (OFL) · Components by @m3e/web`));
 
 // ---- Clock ---------------------------------------------------------------------
@@ -2155,6 +2227,7 @@ function wakeUp() {
 /** Everything but the dim time goes: open sheets, dialogs and snackbars close too. */
 function enterPowerSave() {
   psActive = true;
+  closeInsights();
   if (settingsSheet.open) settingsSheet.hide();
   if (settingsSide.open) settingsSide.close();
   if (keypadSheet.open) keypadSheet.hide();
@@ -2209,7 +2282,9 @@ async function syncWakeLock() {
   }
 }
 
+window.addEventListener('pagehide', () => hist.flush());
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hist.flush();
   syncWakeLock();
   syncTicking();
   if (document.visibilityState === 'visible') {
@@ -2238,6 +2313,7 @@ const SHORTCUTS = [
   ['↑ ↓', 'Focus length ± 5 min'],
   ['T', 'Set a timer'],
   ['1 2 3 4', 'Clock, Focus, Timer, Stopwatch'],
+  ['5', 'Insights'],
   ['F', 'Full screen'],
   ['P', 'Picture-in-picture'],
   ['C', 'Copy a link to this timer'],
@@ -2281,7 +2357,14 @@ function onKey(e) {
     return;
   }
   const k = e.key.toLowerCase();
-  if (k === ' ' && !t.closest?.('button, m3e-button, m3e-icon-button')) {
+  // Over Insights only the destinations, Esc and ? work: the timer keys would act unseen.
+  if (insightsOn) {
+    if (e.key === 'Escape') return closeInsights();
+    if (!((k >= '1' && k <= '4') || k === '?')) return;
+    if (k !== '?') closeInsights();
+  }
+  if (k === '5' && !e.shiftKey) openInsights();
+  else if (k === ' ' && !t.closest?.('button, m3e-button, m3e-icon-button')) {
     e.preventDefault();
     toggleRun();
   } else if (k === 'r') doReset();
@@ -2485,7 +2568,10 @@ setInterval(() => {
   if (syncNight()) {
     syncChromeColor();
     render();
-  } else renderToday();
+  } else {
+    trackHistory(); // checkpoints a long run
+    renderToday();
+  }
 }, 20000);
 
 // Audio may only start after a gesture: unlock it on the first one.
