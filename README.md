@@ -19,6 +19,7 @@ A minimalist desk clock, Pomodoro timer, countdown and stopwatch for the web, in
 - **Night light:** between two hours you choose, a dim, warm dark theme.
 - **Desk and monitor use:** the time always sits at the centre of the screen; full screen hides the controls after a few seconds, Power save blacks out an OLED screen, and Keep screen awake holds a Wake Lock.
 - **Picture-in-picture:** in Chrome and Edge on desktop, the live timer and its buttons move into an always-on-top window. In browsers that only support video picture-in-picture, a drawn copy of the face is shown, with play, pause and skip from the media controls.
+- **On phones:** the modes sit in a navigation bar at the bottom, in thumb reach; swipe the face left or right to change mode (a running timer asks first); swipe a sheet down to close it. Taps, drags and swipes give light haptics (Settings → Display → Vibration): two soft clicks when you tap the clock, a click for each mark as you turn a hand. Android vibrates through the browser; on iPhone (iOS 18+) a system-switch workaround gives a light tap, best-effort. Picture-in-picture is desktop only.
 - **Progress:** phones always use the rising full-screen fill, which moves smoothly and stops exactly when you pause. Wider windows can switch to a slowly moving wavy progress bar in Settings.
 - **Type:** [Allo](https://allo.joshpuckett.me) by Josh Puckett, with a Rounded or Sharp style in Settings. Icons switch style with it.
 - **Keyboard:**

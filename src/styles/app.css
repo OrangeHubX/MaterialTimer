@@ -125,7 +125,7 @@ body:not(.ready) #face-inner { opacity: 0; }
   gap: 4px;
 }
 
-#top-bar { display: none; }
+#top-bar, #bottom-nav { display: none; }
 
 #stage {
   position: relative;
@@ -217,15 +217,28 @@ body:not(.ready) #face-inner { opacity: 0; }
     inset: 0 0 auto 0;
     z-index: 3;
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
     padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+    pointer-events: none;
   }
-  #top-actions { display: flex; }
+  #top-actions { display: flex; pointer-events: auto; }
+  /* The modes sit at the bottom, in thumb reach (M3 navigation bar). */
+  #bottom-nav {
+    display: block;
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 3;
+  }
   #stage { padding: 0; }
   #face { border-radius: 0; }
-  #face-inner { padding-top: 72px; }
+  /* The same room top and bottom, so the time stays at the face's centre. */
+  #face-inner { padding-block: var(--bar-room) calc(var(--bar-room) + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 599.98px) {
+  :root { --bar-room: 84px; }
 }
 
 /* Full screen: the face takes the whole screen; the rail floats over it. */
@@ -531,6 +544,9 @@ body:not(.ps-active) #face.use-fill .t-wrap > * { color: inherit; }
 
 #face.analog-on #time { display: none; }
 
+/* Horizontal swipes on the face switch modes (main.js swipeModes); vertical stays the browser's. */
+#face { touch-action: pan-y pinch-zoom; }
+
 .analog { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; transform-origin: 50% 50%; }
 .analog .a-dial { fill: var(--mtrl-sys-color-surface-container-high); }
 .analog .a-mark { fill: var(--mtrl-sys-color-outline-variant); }
@@ -759,6 +775,8 @@ body.pip .link-btn { display: none; }
 
 .app-sheet .mtrl-bottom-sheet__content,
 .app-side-sheet .mtrl-side-sheet__content { user-select: none; }
+/* A pull at the top of a sheet closes it (sheet-swipe.js); it never scrolls the page. */
+.app-sheet .mtrl-bottom-sheet__content { overscroll-behavior: contain; }
 
 .settings {
   display: flex;
@@ -986,7 +1004,7 @@ body.pip .link-btn { display: none; }
 }
 
 @media (max-height: 560px) and (max-width: 599.98px) {
-  #face-inner { padding-top: 64px; }
+  :root { --bar-room: 72px; }
 }
 
 @media (max-height: 440px) {

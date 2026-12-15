@@ -31,6 +31,7 @@ const DEFAULTS = {
   psEnabled: false,
   psMinutes: 5,
   wakeLock: false,
+  haptics: true, // vibration on taps and gestures
   lastMode: null,
   // Focus (Pomodoro)
   focusMinutes: 25,
@@ -68,6 +69,7 @@ const BOOL = new Set([
   'nightLight',
   'analogNumbers',
   'tickSound',
+  'haptics',
 ]);
 
 /** Numeric keys and their allowed range. */

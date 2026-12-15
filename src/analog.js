@@ -32,8 +32,16 @@ const HANDS = [
   ['min', 112, 32],
   ['sec', 118, 26],
 ];
+// A dragged hand gives a step (a haptic tick) at each mark it passes: hours for
+// the hour hand, minutes for the others.
+const STEP = { hour: 30, min: 6, sec: 6 };
 
-export function createAnalog({ onGrab } = {}) {
+/**
+ * @param {{ onGrab?: () => void, onStep?: () => void, onLand?: () => void }} [o]
+ *   onGrab: a hand is picked up; onStep: a dragged hand passed a mark;
+ *   onLand: a let-go hand finished springing back to the time.
+ */
+export function createAnalog({ onGrab, onStep, onLand } = {}) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 200 200');
   svg.setAttribute('class', 'analog');
@@ -61,7 +69,7 @@ export function createAnalog({ onGrab } = {}) {
   const hands = Object.fromEntries(
     HANDS.map(([n]) => [
       n,
-      { el: svg.querySelector(`.a-${n}`), grab: svg.querySelector(`.a-grab-${n}`), deg: null, shown: 0, anim: null, held: false },
+      { el: svg.querySelector(`.a-${n}`), grab: svg.querySelector(`.a-grab-${n}`), step: STEP[n], deg: null, shown: 0, anim: null, held: false },
     ]),
   );
 
@@ -85,8 +93,10 @@ export function createAnalog({ onGrab } = {}) {
       if (!a) continue;
       const t = (now - a.start) / a.spring.ms;
       paint(hand, a.from + (hand.deg - a.from) * ease(a.spring.pts, t));
-      if (t >= 1) hand.anim = null;
-      else busy = true;
+      if (t >= 1) {
+        hand.anim = null;
+        if (a.land) onLand?.();
+      } else busy = true;
     }
     if (busy) loop();
   }
@@ -143,8 +153,10 @@ export function createAnalog({ onGrab } = {}) {
     hand.grab.addEventListener('pointermove', (e) => {
       if (!hand.held) return;
       const target = angleAt(e);
+      const mark = Math.floor(hand.deg / hand.step);
       hand.deg += ((((target - hand.deg) % 360) + 540) % 360) - 180;
       show(hand, null);
+      if (Math.floor(hand.deg / hand.step) !== mark) onStep?.();
     });
     const release = () => {
       if (!hand.held) return;
@@ -153,6 +165,7 @@ export function createAnalog({ onGrab } = {}) {
       bouncy = true;
       api.set(Date.now(), last.seconds);
       bouncy = false;
+      if (hand.anim) hand.anim.land = true;
     };
     hand.grab.addEventListener('pointerup', release);
     hand.grab.addEventListener('pointercancel', release);
