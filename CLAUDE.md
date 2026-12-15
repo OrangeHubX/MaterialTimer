@@ -134,6 +134,8 @@ The indicators in `indicators.js`:
   - Build each one once with `makeDialog()` (`m3e-dialog`, header slot, fixed action buttons).
   - `show()` and `hide()` return promises.
   - Dialogs are centred modals on every screen size.
+  - Except a dialog with a text field (`cls: 'field-dialog'`) on a phone: it opens 56px from the top, through a `<style data-mt>` in its shadow root, so the keyboard coming up doesn't move it.
+  - `textField(label, max, hint)`: the field has `margin-top: 8px` (its floating label sits above it, and the dialog's content scrolls, which clipped the label). Without a hint, `hide-subscript="always"`: m3e's `auto` kept an empty 20px line under the field.
 - **Back:** `closesOnBack(el, close)` gives each open sheet or dialog a history entry, so Back (Android's gesture, the browser button) closes it instead of leaving the app. Closing it any other way pops the entry. `makeDialog()` registers its dialogs; the keypad and both settings containers are registered too.
 - **Sheets:**
   - m3e's bottom sheet handles drag-to-dismiss.

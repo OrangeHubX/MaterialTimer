@@ -1366,6 +1366,22 @@ function makeDialog({ title, content, actions, cls }) {
       }),
     );
   }
+  // A dialog with a text field opens near the top on a phone: centred, it jumped up
+  // when the keyboard came, as the viewport shrank under it (M3 lets full-width
+  // content move away from the keyboard). m3e centres the native <dialog> in its
+  // shadow root, so the rule goes in there.
+  if (cls?.includes('field-dialog')) {
+    customElements.whenDefined('m3e-dialog').then(() =>
+      requestAnimationFrame(() => {
+        const root = dlg.shadowRoot;
+        if (!root || root.querySelector('style[data-mt]')) return;
+        const st = document.createElement('style');
+        st.dataset.mt = '';
+        st.textContent = '@media (max-width: 599.98px) { .base { margin-top: max(56px, env(safe-area-inset-top) + 24px); margin-bottom: auto; } }';
+        root.append(st);
+      }),
+    );
+  }
   dlg.setTitle = (t) => (header.textContent = t);
   dlg.isOpen = () => !!dlg.open;
   document.body.append(dlg);
@@ -1944,10 +1960,21 @@ swipeModes();
 // Rename and focus-intention dialogs
 // ---------------------------------------------------------------------------
 
-function textField(label, maxLength) {
+/**
+ * An outlined text field for a dialog. Without a hint its subscript line is dropped
+ * ('always' hidden): m3e's 'auto' kept 20px under the field, which left the actions
+ * floating below it.
+ */
+function textField(label, maxLength, hint) {
   const id = `f-${Math.random().toString(36).slice(2, 8)}`;
-  const input = h('input', { id, maxlength: maxLength, autocomplete: 'off' });
-  const field = h('m3e-form-field', { variant: 'outlined', class: 'dialog-field' }, h('label', { slot: 'label', for: id }, label), input);
+  const input = h('input', { id, maxlength: maxLength, autocomplete: 'off', enterkeyhint: 'done' });
+  const field = h(
+    'm3e-form-field',
+    { variant: 'outlined', class: 'dialog-field', 'hide-subscript': hint ? 'never' : 'always' },
+    h('label', { slot: 'label', for: id }, label),
+    input,
+    hint ? h('span', { slot: 'hint' }, hint) : null,
+  );
   return { field, input };
 }
 
@@ -1955,6 +1982,7 @@ const rename = textField('Timer name', 32);
 const renameDialog = makeDialog({
   title: 'Rename timer',
   content: [rename.field],
+  cls: 'field-dialog',
   actions: [{ text: 'Cancel' }, { text: 'Save', confirm: true, onClick: () => saveName() }],
 });
 rename.input.addEventListener('keydown', (e) => {
@@ -1978,12 +2006,12 @@ function openRename() {
 }
 
 // Focus intention: what this focus time is for, shown on the chip ("Focus · Writing").
-const intention = textField('What are you focusing on?', 40);
-intention.field.append(h('span', { slot: 'hint' }, 'Leave it empty to clear it'));
+const intention = textField('What are you focusing on?', 40, 'Leave it empty to clear it');
 const saveIntention = () => set('intention', intention.input.value.trim());
 const intentionDialog = makeDialog({
   title: 'Focus intention',
   content: [intention.field],
+  cls: 'field-dialog',
   actions: [
     { text: 'Cancel' },
     { text: 'Save', confirm: true, onClick: saveIntention },

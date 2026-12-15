@@ -1013,8 +1013,10 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
   --m3e-dialog-min-width: min(312px, calc(100vw - 48px));
   --m3e-dialog-max-width: min(560px, calc(100vw - 48px));
 }
+/* The outlined field's label floats 8px above it; the dialog's content scrolls, so it
+   needs that room inside, or the label is clipped. */
+.dialog-field { display: block; width: 100%; margin-top: 8px; }
 .dialog-text { margin: 0; color: var(--c-on-surface-variant); font-size: 14px; line-height: 20px; letter-spacing: 0.016em; }
-.dialog-field { width: 100%; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ---------------------------------------------------------------- sheets */
