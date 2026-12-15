@@ -202,7 +202,7 @@ The indicators in `indicators.js`:
   - A horizontal swipe on `#face` changes mode (`swipeModes()`, through `trySwitchMode`, so it confirms when dirty).
   - It ignores swipes that start on `SWIPE_SKIP` (hands, presets, inputs, m3e buttons and chips), and swallows the click a swipe ends with.
   - `#face` is `touch-action: pan-y`.
-  - The face follows the finger at half its travel (a short rubber band at the first and last mode). A swipe that switches carries on in its direction (`slideToMode()`): the old mode slides out about 30% of the width and fades, `executeModeSwitch(mode, { instant: true })` swaps it, and the new one slides in from the other side on the default spatial spring (M3 shared axis X). If the timer is set or running, the face springs back and the switch asks first, then fades as a tap does.
+  - The face follows the finger at half its travel, measured from where the swipe was recognised (not from the touch, which jumped by the 10px slop), with a short rubber band at the first and last mode. A swipe that switches carries on in its direction (`slideToMode()`): the old mode keeps the speed it had under the finger, **linearly** (easing out of it stalled before the switch), as it slides out and fades, `executeModeSwitch(mode, { instant: true })` swaps it, and the new one slides in from the other side on the default spatial spring (M3 shared axis X). If the timer is set or running, the face springs back and the switch asks first, then fades as a tap does.
 - **Hover:** under `@media (hover: none)` the m3e hover state layer is 0%, so a tapped key doesn't keep its hover tint.
 - **Haptics:**
   - Call `haptic('tick' | 'tap' | 'confirm' | 'heavy')` from `haptics.js`, never `navigator.vibrate` (except `alarmBuzz()` for the alarm).

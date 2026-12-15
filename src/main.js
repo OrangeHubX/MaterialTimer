@@ -1899,6 +1899,9 @@ function swipeModes() {
       if (!g.on) return;
       face.setPointerCapture(e.pointerId);
       inner.getAnimations().forEach((a) => a.cancel());
+      // Follow from here: measured from the start, the face jumped by the slop.
+      g.x0 = e.clientX;
+      return;
     }
     g.dx = dx;
     g.samples.push({ x: e.clientX, t: e.timeStamp });
@@ -1939,28 +1942,48 @@ function swipeModes() {
   };
   const stopClick = (c) => c.stopPropagation();
 
-  /** Carries a swipe on into the next mode. dir: 1 to the next mode, -1 to the previous. */
+  /**
+   * Carries a swipe on into the next mode. dir: 1 to the next mode, -1 to the
+   * previous; speed: the finger's, px/ms. The old mode leaves at the speed the face
+   * had under the finger, without slowing (so there is no stall on release), the
+   * switch happens as it ends, and the new mode comes in from the other side on the
+   * default spatial spring.
+   */
   let sliding = false;
   async function slideToMode(mode, dir, speed) {
     if (sliding) return;
     sliding = true;
     const w = face.clientWidth;
-    const shift = Math.min(160, w * 0.3);
-    const from = { transform: inner.style.transform || 'none', opacity: inner.style.opacity || '1' };
+    const shift = Math.min(120, w * 0.3);
+    const x0 = new DOMMatrix(getComputedStyle(inner).transform).m41;
+    const o0 = Number(getComputedStyle(inner).opacity);
+    const x1 = -dir * Math.max(shift, Math.abs(x0) + 24);
+    const dist = Math.abs(x1 - x0);
+    // The face moved at half the finger's speed: carry on at that speed (at least
+    // 0.8px/ms), at a constant pace. Easing out of it slowed to a stop before the
+    // switch, which read as a pause.
+    const v = Math.max(0.8, Math.abs(speed) * 0.5);
+    const T = Math.round(Math.min(140, Math.max(60, dist / v)));
+    const easing = 'linear';
     inner.style.transition = 'none';
     inner.getAnimations().forEach((a) => a.cancel());
-    // Out: from where the finger left it, on in the same direction; quicker after a flick.
-    const outMs = Math.abs(speed) > 0.8 ? 90 : 130;
-    const out = inner.animate([from, { transform: `translateX(${-dir * shift}px)`, opacity: 0 }], { duration: outMs, easing: 'cubic-bezier(0.3, 0, 0.8, 0.15)', fill: 'forwards' });
+    const out = inner.animate(
+      [
+        { transform: `translateX(${x0}px)`, opacity: o0 },
+        { transform: `translateX(${x1}px)`, opacity: 0 },
+      ],
+      { duration: T, easing, fill: 'forwards' },
+    );
     haptic('confirm');
     await out.finished.catch(() => {});
     executeModeSwitch(mode, { instant: true });
     inner.style.transform = '';
     inner.style.opacity = '';
+    // In, in the same frame the old mode ends.
+    const enter = inner.animate([{ transform: `translateX(${dir * shift * 0.6}px)` }, { transform: 'none' }], SPRING.defaultSpatial);
+    inner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: SPRING.fastEffects.easing });
     out.cancel();
-    // In: from the other side, the movement on the spring, the fade quicker.
-    inner.animate([{ transform: `translateX(${dir * shift}px)` }, { transform: 'none' }], SPRING.defaultSpatial);
-    await inner.animate([{ opacity: 0 }, { opacity: 1 }], SPRING.defaultEffects).finished.catch(() => {});
+    await enter.finished.catch(() => {});
     inner.style.transition = '';
     sliding = false;
   }
