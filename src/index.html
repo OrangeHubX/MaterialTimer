@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en" data-font="round">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Material Timer</title>
+  <meta name="description" content="A Material 3 Expressive desk clock, Pomodoro timer, countdown and stopwatch.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="theme-color" content="#f7fbf1">
+  <style>
+    /* Allo (SIL OFL 1.1, fonts/Allo-OFL.txt), pinned to Rounded (ROND 100) and Sharp (ROND 0).
+       Weight and optical size stay variable. Only the style in use is downloaded. */
+    @font-face { font-family: "Allo Round"; src: url("fonts/allo-round-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap;
+      unicode-range: U+0000-024F, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2190-2193, U+2212; }
+    @font-face { font-family: "Allo Round"; src: url("fonts/allo-round-cyrillic.woff2") format("woff2"); font-weight: 100 900; font-display: swap;
+      unicode-range: U+0400-04FF; }
+    @font-face { font-family: "Allo Sharp"; src: url("fonts/allo-sharp-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap;
+      unicode-range: U+0000-024F, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2190-2193, U+2212; }
+    @font-face { font-family: "Allo Sharp"; src: url("fonts/allo-sharp-cyrillic.woff2") format("woff2"); font-weight: 100 900; font-display: swap;
+      unicode-range: U+0400-04FF; }
+  </style>
+  <script>
+    // Before first paint: the font style and light/dark, so the page does not flash.
+    try {
+      var f = localStorage.getItem('fontStyle'), t = localStorage.getItem('theme');
+      if (f === 'sharp') document.documentElement.dataset.font = 'sharp';
+      var d = t === 'dark' || ((!t || t === 'system') && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.mode = d ? 'dark' : 'light';
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="%APP_CSS%">
+</head>
+<body>
+  <div id="app">
+    <aside id="rail" class="chrome" aria-label="Modes and actions"></aside>
+    <header id="top-bar" class="chrome">
+      <div id="top-modes"></div>
+      <div id="top-actions"></div>
+    </header>
+
+    <main id="stage">
+      <div id="pip-placeholder" hidden>
+        <div class="pip-placeholder__text">Playing in picture-in-picture</div>
+        <div id="pip-return-slot"></div>
+      </div>
+
+      <section id="face" aria-label="Timer">
+        <div id="progress-fill" aria-hidden="true"></div>
+        <div id="face-inner">
+          <div id="mode-chip-slot" class="soft"></div>
+          <div id="sessions" class="soft" aria-label="Focus sessions">
+            <span class="sdot"></span><span class="sdot"></span><span class="sdot"></span><span class="sdot"></span>
+          </div>
+          <div id="sw-pendulum" hidden></div>
+          <div id="time" role="timer" aria-atomic="true">00:00</div>
+          <div id="subline"></div>
+          <div id="wave-slot" hidden></div>
+          <div id="dur-row" class="soft">
+            <span id="dec-slot"></span>
+            <span id="dur-label">25 min</span>
+            <span id="inc-slot"></span>
+          </div>
+          <div id="controls" class="soft"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="ps-overlay" aria-hidden="true"></div>
+  <audio id="alarm-audio" src="timer-alarm.mp3" loop preload="auto"></audio>
+  <noscript>Material Timer needs JavaScript.</noscript>
+  <script type="module" src="%APP_JS%"></script>
+</body>
+</html>

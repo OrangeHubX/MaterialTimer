@@ -1,0 +1,1122 @@
+// Material Timer: a Material 3 Expressive desk clock, Pomodoro timer, countdown and
+// stopwatch. UI built with the `material` factories (md3.io): light DOM, so the face
+// can move into a Document Picture-in-Picture window with its styles and listeners.
+
+import 'material/styles/base';
+import 'material/styles/typography';
+import 'material/styles/button';
+import 'material/styles/icon-button';
+import 'material/styles/button-group';
+import 'material/styles/navigation-rail';
+import 'material/styles/dialog';
+import 'material/styles/bottom-sheet';
+import 'material/styles/side-sheet';
+import 'material/styles/switch';
+import 'material/styles/slider';
+import 'material/styles/progress';
+import 'material/styles/loading-indicator';
+import 'material/styles/chips';
+import 'material/styles/text-field';
+import './styles/app.css';
+
+import {
+  createAssistChip,
+  createBottomSheet,
+  createButton,
+  createButtonGroup,
+  createDialog,
+  createIconButton,
+  createLoadingIndicator,
+  createNavigationRail,
+  createProgress,
+  createSideSheet,
+  createSlider,
+  createSwitch,
+  createTextField,
+} from 'material';
+
+import { icon, installSprite } from './icons.js';
+import { settings, set, onChange } from './settings.js';
+import { applyTheme, PRESET_SEEDS } from './theme.js';
+import * as engine from './engine.js';
+import { createPendulum, pendulumMarkup } from './pendulum.js';
+import { createPiP } from './pip.js';
+
+const APP_VERSION = __APP_VERSION__;
+const { state } = engine;
+const $ = (id) => document.getElementById(id);
+const vibrate = (ms = 50) => navigator.vibrate && navigator.vibrate(ms);
+
+// Window size classes (M3): compact < 600dp. Compact windows always use the fill.
+const compactQuery = matchMedia('(max-width: 599.98px)');
+const isCompact = () => compactQuery.matches;
+const shortQuery = matchMedia('(max-height: 600px)');
+const tinyQuery = matchMedia('(max-height: 440px)');
+const playSize = () => (tinyQuery.matches ? 'm' : isCompact() || shortQuery.matches ? 'l' : 'xl');
+
+const MODES = [
+  { id: 'clock', label: 'Clock', icon: 'schedule' },
+  { id: 'pomodoro', label: 'Focus', icon: 'timer' },
+  { id: 'custom', label: 'Timer', icon: 'hourglass_top' },
+  { id: 'stopwatch', label: 'Stopwatch', icon: 'avg_pace' },
+];
+
+const els = {
+  app: $('app'),
+  rail: $('rail'),
+  topModes: $('top-modes'),
+  topActions: $('top-actions'),
+  stage: $('stage'),
+  face: $('face'),
+  fill: $('progress-fill'),
+  chipSlot: $('mode-chip-slot'),
+  sessions: $('sessions'),
+  pendulum: $('sw-pendulum'),
+  time: $('time'),
+  subline: $('subline'),
+  waveSlot: $('wave-slot'),
+  durRow: $('dur-row'),
+  durLabel: $('dur-label'),
+  controls: $('controls'),
+  placeholder: $('pip-placeholder'),
+  alarmAudio: $('alarm-audio'),
+};
+
+installSprite(document, settings.fontStyle);
+applyTheme();
+
+// ---------------------------------------------------------------------------
+// Mode chip, pendulum, progress
+// ---------------------------------------------------------------------------
+
+const modeChip = createAssistChip({
+  label: 'Focus',
+  leadingIcon: '<span class="mode-dot" aria-hidden="true"></span>',
+  class: 'mode-chip',
+});
+els.chipSlot.append(modeChip.element);
+modeChip.element.addEventListener('click', () => {
+  if (state.mode === 'custom' && !state.running) openRename();
+});
+
+els.pendulum.innerHTML = pendulumMarkup();
+const pendulum = createPendulum(
+  els.pendulum,
+  () => settings.showPendulum && state.mode === 'stopwatch' && state.running,
+  () => engine.stopwatchMs(),
+);
+
+const wave = createProgress({
+  variant: 'linear',
+  shape: 'wavy',
+  thickness: 'thick',
+  value: 0,
+  ariaLabel: 'Timer progress',
+  class: 'wave-bar',
+});
+els.waveSlot.append(wave.element);
+
+// ---------------------------------------------------------------------------
+// Controls
+// ---------------------------------------------------------------------------
+
+const resetBtn = createIconButton({ icon: icon('replay'), ariaLabel: 'Reset', variant: 'tonal', size: 'm' });
+const playBtn = createIconButton({
+  icon: icon('play_arrow-fill'),
+  ariaLabel: 'Start',
+  variant: 'filled',
+  size: playSize(),
+  width: 'wide',
+  shape: 'square',
+  class: 'play-btn',
+});
+const skipBtn = createIconButton({ icon: icon('skip_next-fill'), ariaLabel: 'Skip to next phase', variant: 'tonal', size: 'm' });
+els.controls.append(resetBtn.element, playBtn.element, skipBtn.element);
+
+const decBtn = createIconButton({ icon: icon('remove'), ariaLabel: 'Shorter focus', variant: 'tonal', size: 's' });
+const incBtn = createIconButton({ icon: icon('add'), ariaLabel: 'Longer focus', variant: 'tonal', size: 's' });
+$('dec-slot').replaceWith(decBtn.element);
+$('inc-slot').replaceWith(incBtn.element);
+
+resetBtn.on('click', () => {
+  vibrate();
+  doReset();
+});
+playBtn.on('click', () => {
+  vibrate();
+  toggleRun();
+});
+skipBtn.on('click', () => {
+  vibrate();
+  doSkip();
+});
+decBtn.on('click', () => {
+  if (engine.adjustFocus(-1)) vibrate(), render();
+});
+incBtn.on('click', () => {
+  if (engine.adjustFocus(1)) vibrate(), render();
+});
+
+// ---------------------------------------------------------------------------
+// Navigation: rail (≥600px) and connected button group (compact)
+// ---------------------------------------------------------------------------
+
+const rail = createNavigationRail({
+  ariaLabel: 'Modes',
+  showToggle: false,
+  items: MODES.map((m) => ({ id: m.id, label: m.label, icon: icon(m.icon), activeIcon: icon(`${m.icon}-fill`) })),
+});
+rail.on('select', ({ id }) => trySwitchMode(id));
+
+const modeGroup = createButtonGroup({
+  kind: 'connected',
+  selection: 'single',
+  required: true,
+  variant: 'tonal',
+  size: 's',
+  ariaLabel: 'Modes',
+  class: 'mode-group',
+  buttons: MODES.map((m) => ({ icon: icon(m.icon), selectedIcon: icon(`${m.icon}-fill`), value: m.id, ariaLabel: m.label })),
+});
+modeGroup.on('change', ({ values }) => {
+  if (values[0] && values[0] !== state.mode) trySwitchMode(values[0]);
+});
+els.topModes.append(modeGroup.element);
+
+function actionButton(name, label, onClick) {
+  const b = createIconButton({ icon: icon(name), ariaLabel: label, variant: 'standard', size: 's' });
+  b.element.title = label;
+  b.on('click', onClick);
+  return b;
+}
+
+function makeActions() {
+  const fs = document.fullscreenEnabled
+    ? actionButton('fullscreen', 'Full screen', () => {
+        vibrate();
+        toggleFullscreen();
+      })
+    : null;
+  const pipBtn = pip.supported
+    ? actionButton('picture_in_picture_alt', 'Picture-in-picture', () => {
+        vibrate();
+        pip.toggle().catch(() => {});
+      })
+    : null;
+  const settingsBtn = actionButton('settings', 'Settings', () => {
+    vibrate();
+    openSettings();
+  });
+  return { fs, pipBtn, settingsBtn, all: [pipBtn, fs, settingsBtn].filter(Boolean) };
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+let alarmOpen = false;
+
+function useWave() {
+  return settings.progressStyle === 'wave' && !isCompact();
+}
+
+function clockParts(now) {
+  const d = new Date(now);
+  const parts = new Intl.DateTimeFormat(undefined, {
+    hour: settings.clock24 ? '2-digit' : 'numeric',
+    minute: '2-digit',
+    hourCycle: settings.clock24 ? 'h23' : 'h12',
+  }).formatToParts(d);
+  const period = parts.find((p) => p.type === 'dayPeriod')?.value || '';
+  const hm = parts
+    .filter((p) => p.type !== 'dayPeriod')
+    .map((p) => p.value)
+    .join('')
+    .trim();
+  const secs = settings.clockSeconds ? String(d.getSeconds()).padStart(2, '0') : '';
+  const date = settings.clockDate
+    ? new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(d)
+    : '';
+  return { hm, secs, period, date };
+}
+
+function timeText(now = Date.now()) {
+  if (state.mode === 'clock') {
+    const c = clockParts(now);
+    return [c.hm + (c.secs ? `:${c.secs}` : '') + (c.period ? ` ${c.period}` : ''), c.date];
+  }
+  if (state.mode === 'stopwatch') return [engine.fmt(Math.floor(engine.stopwatchMs(now) / 1000)), ''];
+  const hint = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Click the time to change it' : 'Tap the time to change it';
+  return [engine.fmt(engine.remainingSeconds(now)), state.mode === 'custom' && !state.running ? hint : ''];
+}
+
+function renderTime(now = Date.now()) {
+  if (state.mode === 'clock') {
+    const c = clockParts(now);
+    els.time.innerHTML =
+      `<span class="t-main">${c.hm}</span>` +
+      (c.secs ? `<span class="t-secs">${c.secs}</span>` : '') +
+      (c.period ? `<span class="t-period">${c.period}</span>` : '');
+    els.time.classList.remove('long');
+    els.subline.textContent = c.date;
+    els.subline.classList.remove('hint');
+    els.time.setAttribute('aria-label', [c.hm + (c.secs ? `:${c.secs}` : ''), c.period].filter(Boolean).join(' '));
+    document.title = 'Material Timer';
+  } else {
+    const [t, sub] = timeText(now);
+    els.time.textContent = t;
+    els.time.removeAttribute('aria-label');
+    els.time.classList.toggle('long', t.length > 5);
+    els.subline.textContent = sub;
+    els.subline.classList.toggle('hint', state.mode === 'custom');
+    document.title = state.running || engine.isDirty() ? `${t} — ${engine.modeLabel()}` : 'Material Timer';
+  }
+  const p = engine.progress(now);
+  els.fill.style.height = `${p * 100}%`;
+  if (useWave() && engine.isCountdown()) wave.setValue(p * 100);
+  pip.render();
+}
+
+function render() {
+  const mode = state.mode;
+  const countdown = engine.isCountdown();
+  const root = document.body;
+  root.dataset.appMode = mode;
+  root.classList.toggle('running', state.running);
+  els.face.dataset.appMode = mode;
+  els.face.classList.toggle('running', state.running);
+  els.face.classList.toggle('use-wave', useWave() && countdown);
+  els.face.classList.toggle('use-fill', !useWave() && countdown);
+
+  modeChip.setLabel(engine.modeLabel());
+  modeChip.element.classList.toggle('editable', mode === 'custom' && !state.running);
+  modeChip.element.setAttribute('aria-label', mode === 'custom' ? `${state.customName}, rename` : engine.modeLabel());
+  els.chipSlot.hidden = mode === 'clock' || mode === 'stopwatch';
+  els.sessions.hidden = mode !== 'pomodoro';
+  els.durRow.hidden = mode !== 'pomodoro';
+  els.durRow.classList.toggle('dimmed', state.running);
+  els.durLabel.textContent = `${state.focusDur / 60} min`;
+  els.controls.hidden = mode === 'clock';
+  // Keep the play button centred: the skip slot stays, invisible, outside Focus.
+  skipBtn.element.style.visibility = mode === 'pomodoro' ? '' : 'hidden';
+  skipBtn.element.tabIndex = mode === 'pomodoro' ? 0 : -1;
+  els.time.classList.toggle('clickable', mode === 'custom' && !state.running);
+  els.time.tabIndex = mode === 'custom' && !state.running ? 0 : -1;
+  els.time.setAttribute('role', mode === 'clock' ? 'text' : 'timer');
+  els.pendulum.hidden = !(settings.showPendulum && mode === 'stopwatch');
+  els.waveSlot.hidden = !(useWave() && countdown);
+  if (els.waveSlot.hidden) wave.hide();
+  else wave.show();
+
+  playBtn.setIcon(icon(state.running ? 'pause-fill' : 'play_arrow-fill'));
+  playBtn.setAriaLabel(state.running ? 'Pause' : 'Start');
+  playBtn.setShape(state.running ? 'round' : 'square');
+
+  const cur = state.sessions % engine.LONG_EVERY;
+  els.sessions.querySelectorAll('.sdot').forEach((d, i) => {
+    d.classList.toggle('done', i < cur);
+    d.classList.toggle('current', i === cur && !state.isBreak);
+  });
+
+  rail.setActive(mode);
+  if (!modeGroup.isSelected(mode)) modeGroup.select(mode);
+
+  pendulum.sync();
+  renderTime();
+  scheduleTick();
+  updateFsChrome();
+}
+
+// ---------------------------------------------------------------------------
+// Ticking. Timers run on the PiP window while it is open: the page's own tab may be
+// hidden and throttled then, but the PiP window is on screen.
+// ---------------------------------------------------------------------------
+
+let tickTimer = null;
+let tickWin = window;
+let completionTimer = null;
+
+const timerWindow = () => pip.window() || window;
+
+function scheduleTick() {
+  if (tickTimer) tickWin.clearTimeout(tickTimer);
+  tickTimer = null;
+  const now = Date.now();
+  let delay = null;
+  if (state.mode === 'clock') delay = 1000 - (now % 1000);
+  else if (state.running && state.mode === 'stopwatch') delay = 1000 - ((now - state.swStartAt) % 1000);
+  else if (state.running) delay = ((state.endAt - now) % 1000) || 1000;
+  if (delay === null) return;
+  tickWin = timerWindow();
+  tickTimer = tickWin.setTimeout(tick, delay + 8);
+}
+
+function tick() {
+  tickTimer = null;
+  if (state.running && engine.isCountdown() && Date.now() >= state.endAt) {
+    complete();
+    return;
+  }
+  renderTime();
+  scheduleTick();
+}
+
+function scheduleCompletion() {
+  if (completionTimer) clearTimeout(completionTimer);
+  completionTimer = null;
+  if (state.running && engine.isCountdown()) {
+    // One timer straight to the end, not part of the tick chain: browsers throttle
+    // long chains of timers in background tabs much harder than a single one.
+    completionTimer = setTimeout(() => {
+      if (state.running && Date.now() >= state.endAt - 20) complete();
+    }, Math.max(0, state.endAt - Date.now()));
+  }
+}
+
+function startRun() {
+  if (state.mode === 'custom' && state.customDur === 0) return openKeypad();
+  if (!engine.start()) return;
+  askNotificationPermission();
+  resetIdle();
+  scheduleCompletion();
+  render();
+}
+
+function pauseRun() {
+  engine.pause();
+  scheduleCompletion();
+  render();
+}
+
+function toggleRun() {
+  if (state.mode === 'clock') return;
+  if (state.running) pauseRun();
+  else startRun();
+}
+
+function doReset() {
+  stopAlarm(false);
+  engine.reset();
+  scheduleCompletion();
+  snapFill();
+  render();
+}
+
+function doSkip() {
+  if (state.mode !== 'pomodoro') return;
+  const was = state.running;
+  stopAlarm(false);
+  engine.pause();
+  engine.advancePhase();
+  snapFill();
+  if (was) engine.start();
+  scheduleCompletion();
+  render();
+}
+
+function snapFill() {
+  els.fill.style.transition = 'none';
+  els.fill.style.height = '0%';
+  void els.fill.offsetHeight;
+  els.fill.style.transition = '';
+}
+
+function complete() {
+  engine.pause();
+  state.remaining = 0;
+  scheduleCompletion();
+  render();
+  els.fill.style.height = '100%';
+  if (useWave()) wave.setValue(100);
+  wakeUp();
+  openAlarm();
+  notifyDone();
+}
+
+// ---------------------------------------------------------------------------
+// Alarm: an overlay inside the face, so it also shows in the PiP window
+// ---------------------------------------------------------------------------
+
+const alarm = document.createElement('div');
+alarm.id = 'alarm';
+alarm.setAttribute('role', 'alertdialog');
+alarm.setAttribute('aria-modal', 'true');
+alarm.setAttribute('aria-labelledby', 'alarm-title');
+alarm.hidden = true;
+const alarmShape = createLoadingIndicator({ size: 120, contained: true, ariaLabel: 'Alarm ringing' });
+alarmShape.element.setAttribute('aria-hidden', 'true');
+alarmShape.stop();
+const alarmTitle = document.createElement('div');
+alarmTitle.id = 'alarm-title';
+alarmTitle.className = 'alarm-title';
+const stopBtn = createButton({ text: 'Stop', variant: 'filled', size: 'l', shape: 'round', icon: icon('notifications_active-fill') });
+stopBtn.on('click', () => stopAlarm(true));
+alarm.append(alarmShape.element, alarmTitle, stopBtn.element);
+els.face.append(alarm);
+
+function openAlarm() {
+  alarmOpen = true;
+  alarmTitle.textContent =
+    state.mode === 'pomodoro' ? (state.isBreak ? 'Break is over' : 'Focus session done') : `${state.customName}: time's up`;
+  alarm.hidden = false;
+  alarmShape.start();
+  els.alarmAudio.currentTime = 0;
+  els.alarmAudio.play().catch(() => {});
+  stopBtn.element.focus({ preventScroll: true });
+  vibrate([300, 150, 300]);
+}
+
+/** Silences the alarm. With `advance`, moves the timer on as v1.5 did. */
+function stopAlarm(advance) {
+  if (!alarmOpen) return;
+  alarmOpen = false;
+  vibrate();
+  els.alarmAudio.pause();
+  els.alarmAudio.currentTime = 0;
+  alarm.hidden = true;
+  alarmShape.stop();
+  if (advance && state.remaining <= 0) {
+    if (state.mode === 'pomodoro') engine.advancePhase();
+    else if (state.mode === 'custom') state.remaining = state.customDur;
+    snapFill();
+    render();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Notifications: asked for when a timer is first started, sent when one ends while
+// the page is hidden.
+// ---------------------------------------------------------------------------
+
+function askNotificationPermission() {
+  if (!('Notification' in window) || Notification.permission !== 'default') return;
+  Notification.requestPermission().catch(() => {});
+}
+
+async function notifyDone() {
+  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const title = alarmTitle.textContent;
+  const opts = { body: 'Material Timer', icon: 'icon-192.png', tag: 'material-timer', renotify: true };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) return reg.showNotification(title, opts);
+  } catch {}
+  try {
+    new Notification(title, opts);
+  } catch {}
+}
+
+// ---------------------------------------------------------------------------
+// Mode switching
+// ---------------------------------------------------------------------------
+
+const confirmDialog = createDialog({ layer: 'top', size: 'small' });
+
+async function trySwitchMode(mode) {
+  if (mode === state.mode) return;
+  vibrate();
+  if (engine.isDirty()) {
+    const ok = await confirmDialog.confirm({
+      title: 'Switch mode?',
+      message: 'Your current timer will be cancelled and reset.',
+      confirmText: 'Switch',
+      cancelText: 'Cancel',
+    });
+    if (!ok) {
+      render(); // puts the rail and the group back on the current mode
+      return;
+    }
+  }
+  executeModeSwitch(mode);
+}
+
+function executeModeSwitch(mode) {
+  stopAlarm(false);
+  engine.setMode(mode);
+  set('lastMode', mode);
+  scheduleCompletion();
+  els.face.classList.add('switching');
+  setTimeout(() => {
+    snapFill();
+    render();
+    els.face.classList.remove('switching');
+  }, 120);
+}
+
+// ---------------------------------------------------------------------------
+// Keypad for the custom timer: a bottom sheet on compact windows, a dialog otherwise
+// ---------------------------------------------------------------------------
+
+let keypadVal = '';
+const keypad = document.createElement('div');
+keypad.className = 'keypad';
+keypad.innerHTML = `
+  <div class="keypad__hint">You can also type the digits on your keyboard</div>
+  <div class="keypad__display" aria-live="polite"></div>
+  <div class="keypad__grid"></div>
+  <div class="keypad__actions"></div>`;
+const keypadDisplay = keypad.querySelector('.keypad__display');
+const keypadGrid = keypad.querySelector('.keypad__grid');
+['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'back'].forEach((k) => {
+  const b =
+    k === 'back'
+      ? createIconButton({ icon: icon('backspace'), ariaLabel: 'Delete', variant: 'standard', size: 'm', width: 'wide' })
+      : createButton({ text: k, variant: 'tonal', size: 'm', shape: 'round' });
+  b.element.classList.add('keypad__key');
+  b.on('click', () => {
+    vibrate(30);
+    if (k === 'back') keypadVal = keypadVal.slice(0, -1);
+    else if (keypadVal.length + k.length <= 6) keypadVal += k;
+    renderKeypad();
+  });
+  keypadGrid.append(b.element);
+});
+const keypadCancel = createButton({ text: 'Cancel', variant: 'text', size: 'm' });
+const keypadStart = createButton({ text: 'Start', variant: 'filled', size: 'm', icon: icon('play_arrow-fill') });
+keypad.querySelector('.keypad__actions').append(keypadCancel.element, keypadStart.element);
+keypadCancel.on('click', () => closeKeypad());
+keypadStart.on('click', () => commitKeypad());
+
+function renderKeypad() {
+  const p = keypadVal.padStart(6, '0');
+  keypadDisplay.innerHTML = `<span>${p.slice(0, 2)}</span><small>h</small><span>${p.slice(2, 4)}</span><small>m</small><span>${p.slice(4, 6)}</span><small>s</small>`;
+  keypadDisplay.classList.toggle('empty', !keypadVal);
+  keypadStart.element.disabled = !keypadVal || /^0+$/.test(keypadVal);
+}
+
+const keypadSheet = createBottomSheet({ variant: 'modal', title: 'Set timer', layer: 'top', class: 'app-sheet' });
+const keypadDialog = createDialog({ title: 'Set timer', layer: 'top', size: 'small', class: 'keypad-dialog' });
+let keypadHost = null;
+
+function openKeypad() {
+  if (state.running) return;
+  keypadVal = '';
+  renderKeypad();
+  if (isCompact()) {
+    keypadSheet.setContent(keypad);
+    keypadSheet.open();
+    keypadSheet.expand();
+    keypadHost = keypadSheet;
+  } else {
+    keypadDialog.getContentElement().replaceChildren(keypad);
+    keypadDialog.open();
+    keypadHost = keypadDialog;
+  }
+}
+
+function closeKeypad() {
+  if (keypadHost) keypadHost.close();
+  keypadHost = null;
+}
+
+const keypadOpen = () => !!keypadHost && keypadHost.isOpen();
+
+function commitKeypad() {
+  const p = keypadVal.padStart(6, '0');
+  const secs = parseInt(p.slice(0, 2), 10) * 3600 + parseInt(p.slice(2, 4), 10) * 60 + parseInt(p.slice(4, 6), 10);
+  if (secs <= 0) return;
+  vibrate();
+  state.customDur = secs;
+  state.remaining = secs;
+  closeKeypad();
+  snapFill();
+  startRun();
+}
+
+els.time.addEventListener('click', () => {
+  if (state.mode === 'custom' && !state.running) {
+    vibrate();
+    openKeypad();
+  }
+});
+els.time.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && state.mode === 'custom' && !state.running) {
+    e.preventDefault();
+    openKeypad();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Rename dialog (replaces prompt())
+// ---------------------------------------------------------------------------
+
+const renameField = createTextField({ label: 'Timer name', variant: 'outlined', maxLength: 32 });
+const renameDialog = createDialog({
+  title: 'Rename timer',
+  layer: 'top',
+  size: 'small',
+  buttons: [
+    { text: 'Cancel', variant: 'text' },
+    {
+      text: 'Save',
+      variant: 'text',
+      onClick: () => {
+        state.customName = renameField.getValue().trim() || 'Custom Timer';
+        render();
+      },
+    },
+  ],
+});
+renameDialog.getContentElement().append(renameField.element);
+renameField.input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    state.customName = renameField.getValue().trim() || 'Custom Timer';
+    renameDialog.close();
+    render();
+  }
+});
+
+function openRename() {
+  vibrate();
+  renameField.setValue(state.customName === 'Custom Timer' ? '' : state.customName);
+  renameDialog.open();
+  setTimeout(() => renameField.input.focus(), 50);
+}
+
+// ---------------------------------------------------------------------------
+// Settings: a bottom sheet on compact windows, a modal side sheet otherwise
+// ---------------------------------------------------------------------------
+
+let deferredInstall = null;
+const settingsEl = document.createElement('div');
+settingsEl.className = 'settings';
+
+function section(title) {
+  const s = document.createElement('section');
+  s.className = 'settings__section';
+  const h = document.createElement('h3');
+  h.className = 'settings__title';
+  h.textContent = title;
+  s.append(h);
+  settingsEl.append(s);
+  return s;
+}
+
+function row(parent, label, control, note) {
+  const r = document.createElement('div');
+  r.className = 'settings__row';
+  const l = document.createElement('div');
+  l.className = 'settings__label';
+  l.textContent = label;
+  if (note) {
+    const n = document.createElement('div');
+    n.className = 'settings__note';
+    n.textContent = note;
+    l.append(n);
+  }
+  r.append(l, control);
+  parent.append(r);
+  return r;
+}
+
+function switchRow(parent, label, key, note) {
+  const sw = createSwitch({ label, supportingText: note, checked: settings[key], class: 'settings__switch' });
+  sw.on('change', ({ checked }) => {
+    vibrate(30);
+    set(key, checked);
+  });
+  parent.append(sw.element);
+  return sw;
+}
+
+function choiceGroup(label, key, options) {
+  const g = createButtonGroup({
+    kind: 'connected',
+    selection: 'single',
+    required: true,
+    variant: 'tonal',
+    size: 's',
+    equalWidth: true,
+    ariaLabel: label,
+    buttons: options.map((o) => ({ ...o, selected: settings[key] === o.value })),
+  });
+  g.on('change', ({ values }) => {
+    if (values[0]) {
+      vibrate(30);
+      set(key, values[0]);
+    }
+  });
+  return g;
+}
+
+// Install
+const installSection = section('App');
+const installBtn = createButton({ text: 'Install', variant: 'filled', size: 's', icon: icon('install_desktop') });
+installBtn.on('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  const { outcome } = await deferredInstall.userChoice;
+  if (outcome === 'accepted') installSection.hidden = true;
+  deferredInstall = null;
+});
+row(installSection, 'Install Material Timer', installBtn.element, 'Runs in its own window, works offline');
+installSection.hidden = true;
+
+// Appearance
+const look = section('Appearance');
+const swatches = document.createElement('div');
+swatches.className = 'swatches';
+swatches.setAttribute('role', 'radiogroup');
+swatches.setAttribute('aria-label', 'Colour');
+PRESET_SEEDS.forEach((hex) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'swatch';
+  b.style.setProperty('--swatch', hex);
+  b.dataset.hex = hex;
+  b.setAttribute('role', 'radio');
+  b.setAttribute('aria-label', `Colour ${hex}`);
+  b.innerHTML = icon('check');
+  b.addEventListener('click', () => {
+    vibrate(30);
+    set('seed', hex);
+  });
+  swatches.append(b);
+});
+const colorRow = document.createElement('div');
+colorRow.className = 'settings__block';
+colorRow.append(swatches);
+look.append(colorRow);
+
+const themeGroup = choiceGroup('Theme', 'theme', [
+  { text: 'System', value: 'system', icon: icon('brightness_auto') },
+  { text: 'Light', value: 'light', icon: icon('light_mode') },
+  { text: 'Dark', value: 'dark', icon: icon('dark_mode') },
+]);
+const fontGroup = choiceGroup('Font', 'fontStyle', [
+  { text: 'Rounded', value: 'round', class: 'font-sample--round' },
+  { text: 'Sharp', value: 'sharp', class: 'font-sample--sharp' },
+]);
+const progressGroup = choiceGroup('Progress', 'progressStyle', [
+  { text: 'Fill', value: 'fill' },
+  { text: 'Wavy bar', value: 'wave' },
+]);
+for (const [label, g, note] of [
+  ['Theme', themeGroup],
+  ['Font', fontGroup],
+  ['Progress', progressGroup, 'Phones always use the full-screen fill'],
+]) {
+  const block = document.createElement('div');
+  block.className = 'settings__block';
+  const l = document.createElement('div');
+  l.className = 'settings__label';
+  l.textContent = label;
+  block.append(l, g.element);
+  if (g === progressGroup) block.classList.add('settings__progress');
+  look.append(block);
+}
+
+// Clock
+const clockSec = section('Clock');
+switchRow(clockSec, '24-hour time', 'clock24');
+switchRow(clockSec, 'Show seconds', 'clockSeconds');
+switchRow(clockSec, 'Show date', 'clockDate');
+
+// Pendulum
+const pendSec = section('Stopwatch pendulum');
+switchRow(pendSec, 'Show pendulum', 'showPendulum');
+switchRow(pendSec, 'Keep it in full-screen idle', 'showPendulumIdle', 'Stays visible when the controls hide');
+
+// Display
+const dispSec = section('Display');
+if ('wakeLock' in navigator) switchRow(dispSec, 'Keep screen awake', 'wakeLock', 'While the app is open and visible');
+switchRow(dispSec, 'Power save', 'psEnabled', 'Blacks out the screen after a while without input (OLED)');
+const psSlider = createSlider({
+  min: 1,
+  max: 30,
+  step: 1,
+  value: settings.psMinutes,
+  ariaLabel: 'Minutes before power save',
+  valueFormatter: (v) => `${v} min`,
+});
+psSlider.on('change', (e) => {
+  const v = Math.round(typeof e?.value === 'number' ? e.value : psSlider.getValue());
+  set('psMinutes', v);
+  psLabel.textContent = `After ${v} min`;
+});
+const psBlock = document.createElement('div');
+psBlock.className = 'settings__block settings__slider';
+const psLabel = document.createElement('div');
+psLabel.className = 'settings__label';
+psLabel.textContent = `After ${settings.psMinutes} min`;
+psBlock.append(psLabel, psSlider.element);
+dispSec.append(psBlock);
+
+const ver = document.createElement('div');
+ver.className = 'settings__version';
+ver.textContent = `Material Timer ${APP_VERSION} · Allo typeface by Josh Puckett (OFL) · Components by material (md3.io)`;
+settingsEl.append(ver);
+
+const settingsSheet = createBottomSheet({ variant: 'modal', title: 'Settings', layer: 'top', class: 'app-sheet' });
+const settingsSide = createSideSheet({ variant: 'modal', title: 'Settings', width: 380, layer: 'top', class: 'app-side-sheet' });
+
+function syncSettingsUI() {
+  swatches.querySelectorAll('.swatch').forEach((b) => {
+    const sel = b.dataset.hex.toLowerCase() === settings.seed.toLowerCase();
+    b.classList.toggle('selected', sel);
+    b.setAttribute('aria-checked', String(sel));
+  });
+  psBlock.hidden = !settings.psEnabled;
+  look.querySelector('.settings__progress').hidden = isCompact();
+}
+
+function openSettings() {
+  syncSettingsUI();
+  if (isCompact()) {
+    settingsSheet.setContent(settingsEl);
+    settingsSheet.open();
+    settingsSheet.expand();
+  } else {
+    settingsSide.setContent(settingsEl);
+    settingsSide.open();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Full screen (desk / monitor mode): chrome fades while running or in Clock mode
+// ---------------------------------------------------------------------------
+
+let cvTimer = null;
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+}
+
+function updateFsChrome() {
+  if (!document.fullscreenElement) return;
+  document.body.classList.add('cv');
+  clearTimeout(cvTimer);
+  if (state.running || state.mode === 'clock') cvTimer = setTimeout(() => document.body.classList.remove('cv'), 4000);
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const fs = !!document.fullscreenElement;
+  document.body.classList.toggle('fs', fs);
+  actions.forEach((a) => a.fs && a.fs.setIcon(icon(fs ? 'fullscreen_exit' : 'fullscreen')));
+  actions.forEach((a) => a.fs && a.fs.setAriaLabel(fs ? 'Exit full screen' : 'Full screen'));
+  if (!fs) document.body.classList.remove('cv');
+  else updateFsChrome();
+});
+
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && document.fullscreenElement && !document.body.classList.contains('cv')) updateFsChrome();
+});
+document.body.addEventListener('click', () => {
+  if (document.fullscreenElement) updateFsChrome();
+});
+
+// ---------------------------------------------------------------------------
+// Power save (OLED blackout) and Wake Lock
+// ---------------------------------------------------------------------------
+
+let psTimer = null;
+let psActive = false;
+
+function wakeUp() {
+  if (psActive) {
+    document.body.classList.remove('ps-active');
+    psActive = false;
+    wave.element.classList.remove('paused');
+  }
+}
+
+function resetIdle() {
+  wakeUp();
+  clearTimeout(psTimer);
+  if (settings.psEnabled) {
+    psTimer = setTimeout(() => {
+      psActive = true;
+      document.body.classList.add('ps-active');
+    }, settings.psMinutes * 60000);
+  }
+}
+
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (psActive) {
+      // the first touch only wakes the screen
+      e.preventDefault();
+      e.stopPropagation();
+      resetIdle();
+    }
+  },
+  true,
+);
+['pointermove', 'keydown', 'wheel'].forEach((ev) => document.addEventListener(ev, resetIdle, { passive: true }));
+
+let wakeLock = null;
+async function syncWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  if (settings.wakeLock && document.visibilityState === 'visible') {
+    if (!wakeLock) {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => (wakeLock = null));
+      } catch {
+        wakeLock = null;
+      }
+    }
+  } else if (wakeLock) {
+    wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  syncWakeLock();
+  if (document.visibilityState === 'visible') {
+    if (state.running && engine.isCountdown() && Date.now() >= state.endAt) complete();
+    else render();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Keyboard shortcuts: Space start/pause, R reset, F full screen, P picture-in-picture
+// ---------------------------------------------------------------------------
+
+function onKey(e) {
+  if (keypadOpen()) {
+    if (e.key >= '0' && e.key <= '9') {
+      if (keypadVal.length < 6) keypadVal += e.key;
+      renderKeypad();
+      e.preventDefault();
+    } else if (e.key === 'Backspace') {
+      keypadVal = keypadVal.slice(0, -1);
+      renderKeypad();
+      e.preventDefault();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      commitKeypad();
+    }
+    return;
+  }
+  const t = e.target;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (t && (t.closest?.('input, textarea, select, [contenteditable], dialog, .mtrl-bottom-sheet, .mtrl-side-sheet') || t.isContentEditable)) return;
+  if (alarmOpen && (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter')) {
+    e.preventDefault();
+    stopAlarm(true);
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (k === ' ' && !t.closest?.('button')) {
+    e.preventDefault();
+    toggleRun();
+  } else if (k === 'r') doReset();
+  else if (k === 'f' && document.fullscreenEnabled) toggleFullscreen();
+  else if (k === 'p' && pip.supported) pip.toggle().catch(() => {});
+}
+document.addEventListener('keydown', onKey);
+
+// ---------------------------------------------------------------------------
+// Picture-in-picture
+// ---------------------------------------------------------------------------
+
+const pip = createPiP({
+  face: els.face,
+  home: els.stage,
+  placeholder: els.placeholder,
+  snapshot: () => {
+    const [time, sub] = timeText();
+    return {
+      time,
+      sub,
+      label: engine.modeLabel(),
+      progress: engine.progress(),
+      running: state.running,
+      countdown: engine.isCountdown(),
+    };
+  },
+  actions: {
+    play: () => !state.running && startRun(),
+    pause: () => state.running && pauseRun(),
+    skip: () => doSkip(),
+  },
+  onChange: (open, win) => {
+    document.body.classList.toggle('pip-open', open && !!win);
+    if (win) win.addEventListener('keydown', onKey);
+    // Smaller controls in the small window.
+    const inWin = open && !!win;
+    playBtn.setSize(inWin ? 'm' : playSize());
+    resetBtn.setSize(inWin ? 's' : 'm');
+    skipBtn.setSize(inWin ? 's' : 'm');
+    actions.forEach((a) => a.pipBtn && a.pipBtn.setIcon(icon(open ? 'pip_exit' : 'picture_in_picture_alt')));
+    pendulum.restart();
+    alarmShape.stop();
+    if (alarmOpen) alarmShape.start();
+    render();
+  },
+});
+
+const returnBtn = createButton({ text: 'Back to tab', variant: 'tonal', size: 'm', icon: icon('pip_exit') });
+returnBtn.on('click', () => pip.close());
+$('pip-return-slot').append(returnBtn.element);
+
+// Rail (≥600px) and top bar (compact) each get their own action buttons.
+const railActions = makeActions();
+const topActions = makeActions();
+const actions = [railActions, topActions];
+const railFoot = document.createElement('div');
+railFoot.className = 'rail-actions';
+railFoot.append(...railActions.all.map((b) => b.element));
+els.rail.append(rail.element, railFoot);
+els.topActions.append(...topActions.all.map((b) => b.element));
+
+// ---------------------------------------------------------------------------
+// Settings reactions
+// ---------------------------------------------------------------------------
+
+onChange((key, value) => {
+  if (key === 'psEnabled' || key === 'psMinutes') resetIdle();
+  if (key === 'wakeLock') syncWakeLock();
+  if (key === 'showPendulumIdle') document.body.dataset.pendulumIdle = String(value);
+  syncSettingsUI();
+  if (key !== 'lastMode') render();
+});
+
+[shortQuery, tinyQuery].forEach((q) => q.addEventListener('change', () => !pip.window() && playBtn.setSize(playSize())));
+compactQuery.addEventListener('change', () => {
+  if (!pip.window()) playBtn.setSize(playSize());
+  // Move an open settings panel to the right container for the new width.
+  if (settingsSheet.isOpen() || settingsSide.isOpen()) {
+    settingsSheet.close();
+    settingsSide.close();
+  }
+  syncSettingsUI();
+  render();
+});
+
+// ---------------------------------------------------------------------------
+// PWA: service worker and install prompt
+// ---------------------------------------------------------------------------
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  installSection.hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  installSection.hidden = true;
+  deferredInstall = null;
+});
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+
+document.body.dataset.pendulumIdle = String(settings.showPendulumIdle);
+const firstMode = MODES.some((m) => m.id === settings.lastMode) ? settings.lastMode : 'clock';
+engine.setMode(firstMode);
+syncSettingsUI();
+render();
+resetIdle();
+syncWakeLock();
+document.body.classList.add('ready');
+
+// For automated checks only: read-only view of the state.
+window.__mt = { state, engine, settings, pip };
