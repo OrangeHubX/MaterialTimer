@@ -183,7 +183,8 @@ The indicators in `indicators.js`:
   - Settings → General → App → Clear history (goals stay).
   - Five nav items fit a 360px bar only with `--m3e-nav-bar-vertical-item-width: 0px` (m3e's minimum is 112px).
 - **Several timers:**
-  - Timer mode is one timer until Add timer (the `+` in the right-hand control slot, key `A`) is pressed, up to `engine.MAX_TIMERS` (6). Then `#timer-cards`, a row of cards under the controls, shows every timer: name, time left, a progress ring with play/pause, and ×. Tapping a card puts that timer on the face; × or a swipe up removes it (with Undo).
+  - Add timer (the `+` in the right-hand control slot, key `A`) opens the keypad titled "New timer", whose action is **Add** (`openKeypad({ add: true })`): nothing is made until then, and the new timer waits paused on its card while the face keeps its own timer. Up to `engine.MAX_TIMERS` (6).
+  - Timer mode is one timer until then. With two or more, `#timer-cards`, a row of cards under the controls, shows every timer: name, time left, a progress ring with play/pause, and ×. Tapping a card puts that timer on the face; × or a swipe up removes it (with Undo).
   - Engine: the timer on the face stays in the old fields (`customName`, `customDur`, `remaining`, `endAt`, `running`), so the rest of the app is unchanged; `state.timers` holds every timer, and the face's entry (`activeId`) is refreshed only when another takes the face (`activateTimer()`). `state.timers` is empty while there is one timer.
   - Each card timer that runs has one `setTimeout` to its end (`scheduleBackground()`, from `render()`). When it fires, that timer takes the face and `complete()` rings for it, so the alarm and the notification name it. While an alarm is open the others wait, and ring in turn once it is stopped.
   - Leaving or entering Timer mode stops and resets every timer (the switch dialog asks first, as before); the list stays.

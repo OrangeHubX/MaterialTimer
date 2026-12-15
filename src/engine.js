@@ -216,8 +216,11 @@ export function timerView(t, now = Date.now()) {
   };
 }
 
-/** Adds a timer (of `dur` seconds) and puts it on the face. Returns false at the limit. */
-export function addTimer(name, dur) {
+/**
+ * Adds a timer of `dur` seconds, paused. With `show` it takes the face; otherwise it
+ * waits on its card. Returns its id, or 0 at the limit.
+ */
+export function addTimer(name, dur, { show = true } = {}) {
   if (state.timers.length >= MAX_TIMERS) return false;
   if (!state.timers.length) {
     state.activeId = 1;
@@ -225,8 +228,8 @@ export function addTimer(name, dur) {
   }
   const id = Math.max(...state.timers.map((t) => t.id)) + 1;
   state.timers.push({ id, name, dur, remaining: dur, endAt: 0, running: false });
-  activateTimer(id);
-  return true;
+  if (show) activateTimer(id);
+  return id;
 }
 
 /** Puts a timer on the face; the one there goes back to its card and keeps running. */

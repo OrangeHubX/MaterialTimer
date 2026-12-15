@@ -951,14 +951,24 @@ function afterTimerSwap() {
   render();
 }
 
+/**
+ * Add timer: the keypad opens titled "New timer", with Add for its main action.
+ * Nothing is made until Add; the new timer waits, paused, on its card, and the face
+ * keeps the timer it had (running or not).
+ */
 function doAddTimer() {
-  if (state.mode !== 'custom' || alarmOpen) return;
+  if (state.mode !== 'custom' || alarmOpen || state.timers.length >= engine.MAX_TIMERS) return;
   if (timeEdit.open) closeTimeEdit();
-  if (!engine.addTimer(nextTimerName(), state.customDur || 300)) return;
-  haptic('confirm');
-  afterTimerSwap();
-  requestAnimationFrame(() => els.timerCards.querySelector('.tcard.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }));
-  setTimeout(openTimeEntry, 150); // a new timer: set its time
+  haptic('tap');
+  openKeypad({ add: true });
+}
+
+function addTimerOf(secs) {
+  const id = engine.addTimer(nextTimerName(), secs, { show: false });
+  if (!id) return;
+  render();
+  requestAnimationFrame(() => els.timerCards.querySelector(`.tcard[data-id="${id}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }));
+  snack(`Added ${state.timers.find((t) => t.id === id).name} · ${durationLabel(secs)}. Start it from its card.`);
 }
 
 function showTimer(id) {
@@ -1503,6 +1513,8 @@ const keypadDisplay = h('div', { class: 'keypad__display', 'aria-live': 'polite'
 const keypadGrid = h('div', { class: 'keypad__grid' });
 const keypadCancel = button('Cancel', { variant: 'text', size: 'medium', onClick: () => (haptic('tap'), keypadSheet.hide()) });
 const keypadStart = button('Start', { variant: 'filled', size: 'medium', iconName: 'play_arrow-fill', onClick: () => commitKeypad() });
+let keypadAdding = false; // opened by Add timer: its action adds a paused timer
+const keypadTitle = h('h2', { slot: 'header', class: 'sheet-title' }, 'Set timer');
 const keypad = h('div', { class: 'keypad' }, keypadDisplay, keypadGrid, h('div', { class: 'keypad__actions' }, keypadCancel, keypadStart));
 
 ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'back'].forEach((k) => {
@@ -1540,13 +1552,16 @@ function renderKeypad(typed = false) {
   }
 }
 
-const keypadSheet = h('m3e-bottom-sheet', { modal: true, handle: true, hideable: true, detents: 'fit', class: 'app-sheet keypad-sheet', 'handle-label': 'Drag down to close' }, h('h2', { slot: 'header', class: 'sheet-title' }, 'Set timer'), keypad);
+const keypadSheet = h('m3e-bottom-sheet', { modal: true, handle: true, hideable: true, detents: 'fit', class: 'app-sheet keypad-sheet', 'handle-label': 'Drag down to close' }, keypadTitle, keypad);
 document.body.append(keypadSheet);
 closesOnBack(keypadSheet, () => keypadSheet.hide());
 const keypadOpen = () => !!keypadSheet.open;
 
-function openKeypad() {
-  if (state.running) return;
+function openKeypad({ add = false } = {}) {
+  if (state.running && !add) return;
+  keypadAdding = add;
+  keypadTitle.textContent = add ? 'New timer' : 'Set timer';
+  keypadStart.replaceChildren(iconEl(add ? 'add' : 'play_arrow-fill', 'icon'), add ? 'Add' : 'Start');
   keypadVal = '';
   renderKeypad();
   keypadSheet.show();
@@ -1557,6 +1572,10 @@ function commitKeypad() {
   const secs = parseInt(p.slice(0, 2), 10) * 3600 + parseInt(p.slice(2, 4), 10) * 60 + parseInt(p.slice(4, 6), 10);
   if (secs <= 0) return;
   haptic('confirm');
+  if (keypadAdding) {
+    keypadSheet.hide();
+    return addTimerOf(secs);
+  }
   // The digits fly from the keypad to the face (one motion), while the sheet closes.
   const sources = [...keypadDisplay.querySelectorAll('.kd')].map((el) => ({ el, rect: el.getBoundingClientRect(), on: el.classList.contains('on') }));
   keypadSheet.hide();
