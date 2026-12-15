@@ -69,6 +69,8 @@ Update it when you learn something new about M3E or m3e. m3.material.io renders 
 | `analog.js` | Analog face (see "Analog face" under Rules) |
 | `pip.js` | Document Picture-in-Picture (moves `#face` into the PiP window, with copies of the page's styles and the Dark Reader lock), plus a canvas → video PiP fallback with Media Session controls |
 | `theme.js` | Applies the scheme, light/dark/system and font style to the page and to the PiP document. `setChromeColor('surface' \| 'break' \| 'black')` sets `meta theme-color` (the browser's own toolbar) |
+| `history.js` | Time history for Insights (localStorage `mtHistory`, a year): seconds per day for Focus, Timer and Stopwatch, Focus sessions, seconds per intention, a session log, daily goals. `track()` is fed by `trackHistory()` on every render |
+| `insights.js` | The Insights destination: week card, filter chips, bar chart, tiles, intentions, session log, lifetime, goal dialog. Plain HTML/CSS charts |
 | `settings.js` | localStorage settings, with types (`BOOL`, `NUM` with ranges, `JSON_KEYS`). See "Settings keys" under Rules |
 | `icons.js` | Material Symbols SVGs (rounded + sharp) as an in-page `<symbol>` sprite; `icon(name)` returns `<svg><use href="#i-name">`. The outer viewBox must start at 0 (`0 0 24 24`), or the symbol renders out of view |
 | `styles/app.css` | Layout, M3E spring and shape tokens, break and power-save states, m3e overrides |
@@ -170,6 +172,13 @@ The indicators in `indicators.js`:
   - Sent when a timer ends **only while you aren't looking** (`looking()`: the page in front and focused, or a visible PiP window). Settings → General → Notifications (`notify`) turns them off; permission is asked at the first Start, or when the switch is turned on. The note says when the browser blocks them.
   - Through the service worker they carry buttons: Stop and +1 min (Timer) on the alarm, Pause on an auto-started phase. `sw.js` posts `{ type: 'mt-notification', action }` to the page, which acts without coming to the front; a click on the notification focuses the app. Stopping the alarm in the app closes the notification (`clearNotification()`).
   - Limit: a suspended background tab (iOS, Android after a while) runs no code, so a notification can come late or not at all. The alarm still shows on return.
+- **Insights:**
+  - A fifth destination (rail and nav bar, key `5`) that covers the face in the same box (`#insights`, absolute in `#stage`). The face keeps running underneath, `visibility: hidden` and `inert`. Back, Esc or a mode closes it; the alarm and power save close it too. Over it only `1`–`5`, `?` and Esc work.
+  - Data: `trackHistory()` reports what runs (Focus phases, not breaks; the timer; the stopwatch) on every render and every 20 s; `history.js` adds the time when that changes, checkpoints every minute, splits at midnight, and caps a countdown at its `endAt`. `flush()` on `pagehide` and when the tab is hidden. A Focus phase that completes counts a session; today's line on the face reads the same store (v3.1's `stats` setting is imported once).
+  - Daily goals per filter (defaults all 60, Focus 45, Timer 15, Stopwatch 15 min; 0 = none), set in a dialog from the week card. The weekly goal is seven days of it.
+  - Bars that hit the goal are primary; the others are secondary-container with a 2px secondary edge (the edge carries 3:1). The goal line and its label sit in a right-hand gutter. Bars grow on the default spatial spring.
+  - Settings → General → App → Clear history (goals stay).
+  - Five nav items fit a 360px bar only with `--m3e-nav-bar-vertical-item-width: 0px` (m3e's minimum is 112px).
 - **Stopwatch laps:**
   - `engine.lap()` stores the elapsed ms at each lap in `state.laps`, cleared by reset and mode switches. Lap (flag) takes the skip button's place in Stopwatch, enabled while running; `L` is its shortcut.
   - `#laps` is a segmented list, newest first (lap, split, total, hundredths). The fastest and slowest are marked once there are three laps.
