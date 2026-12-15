@@ -30,6 +30,10 @@ import rounded_install_desktop from '@material-symbols/svg-400/rounded/install_d
 import rounded_dark_mode from '@material-symbols/svg-400/rounded/dark_mode.svg';
 import rounded_light_mode from '@material-symbols/svg-400/rounded/light_mode.svg';
 import rounded_brightness_auto from '@material-symbols/svg-400/rounded/brightness_auto.svg';
+import rounded_link from '@material-symbols/svg-400/rounded/link.svg';
+import rounded_keyboard from '@material-symbols/svg-400/rounded/keyboard.svg';
+import rounded_volume_up from '@material-symbols/svg-400/rounded/volume_up.svg';
+import rounded_undo from '@material-symbols/svg-400/rounded/undo.svg';
 import sharp_schedule from '@material-symbols/svg-400/sharp/schedule.svg';
 import sharp_schedule_fill from '@material-symbols/svg-400/sharp/schedule-fill.svg';
 import sharp_timer from '@material-symbols/svg-400/sharp/timer.svg';
@@ -59,6 +63,10 @@ import sharp_install_desktop from '@material-symbols/svg-400/sharp/install_deskt
 import sharp_dark_mode from '@material-symbols/svg-400/sharp/dark_mode.svg';
 import sharp_light_mode from '@material-symbols/svg-400/sharp/light_mode.svg';
 import sharp_brightness_auto from '@material-symbols/svg-400/sharp/brightness_auto.svg';
+import sharp_link from '@material-symbols/svg-400/sharp/link.svg';
+import sharp_keyboard from '@material-symbols/svg-400/sharp/keyboard.svg';
+import sharp_volume_up from '@material-symbols/svg-400/sharp/volume_up.svg';
+import sharp_undo from '@material-symbols/svg-400/sharp/undo.svg';
 
 const rounded = {
   'schedule': rounded_schedule,
@@ -90,6 +98,10 @@ const rounded = {
   'dark_mode': rounded_dark_mode,
   'light_mode': rounded_light_mode,
   'brightness_auto': rounded_brightness_auto,
+  'link': rounded_link,
+  'keyboard': rounded_keyboard,
+  'volume_up': rounded_volume_up,
+  'undo': rounded_undo,
 };
 const sharp = {
   'schedule': sharp_schedule,
@@ -121,6 +133,10 @@ const sharp = {
   'dark_mode': sharp_dark_mode,
   'light_mode': sharp_light_mode,
   'brightness_auto': sharp_brightness_auto,
+  'link': sharp_link,
+  'keyboard': sharp_keyboard,
+  'volume_up': sharp_volume_up,
+  'undo': sharp_undo,
 };
 
 const SETS = { round: rounded, sharp };

@@ -5,7 +5,7 @@ import * as esbuild from 'esbuild';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
-import { buildSchemes } from './schemes.mjs';
+import { buildSchemes, checkContrast } from './schemes.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const dist = join(root, 'dist');
@@ -50,6 +50,14 @@ const finish = {
   },
 };
 
+const schemes = buildSchemes();
+const contrastFails = checkContrast(schemes);
+if (contrastFails.length) {
+  console.error(`Colour contrast check failed:\n  ${contrastFails.join('\n  ')}`);
+  process.exit(1);
+}
+console.log('colour contrast: every pair passes');
+
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 
@@ -66,7 +74,7 @@ const options = {
   sourcemap: serve ? 'inline' : false,
   metafile: true,
   loader: { '.svg': 'text', '.woff2': 'file' },
-  define: { __APP_VERSION__: JSON.stringify(version), __SCHEMES__: JSON.stringify(buildSchemes()) },
+  define: { __APP_VERSION__: JSON.stringify(version), __SCHEMES__: JSON.stringify(schemes) },
   logLevel: 'info',
   plugins: [finish],
 };

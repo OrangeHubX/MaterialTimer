@@ -2,23 +2,26 @@
 // derived from Date.now(), so a throttled background tab or a Picture-in-Picture
 // window never drifts: a late tick only means a late repaint.
 
-export const FOCUS_DEFAULT = 25 * 60;
-export const BREAK_SHORT = 5 * 60;
-export const BREAK_LONG = 15 * 60;
-export const LONG_EVERY = 4;
+import { settings } from './settings.js';
+
+// Pomodoro lengths come from settings (Settings → Focus), read when a phase starts.
+const shortBreak = () => settings.shortMinutes * 60;
+const longBreak = () => settings.longMinutes * 60;
+export const cycleLength = () => settings.cycleSessions;
 
 export const state = {
   mode: 'clock', // 'clock' | 'pomodoro' | 'custom' | 'stopwatch'
   running: false,
   // pomodoro
-  focusDur: FOCUS_DEFAULT,
+  focusDur: settings.focusMinutes * 60,
   isBreak: false,
   sessions: 0,
+  phaseTotal: settings.focusMinutes * 60, // the full length of the current Focus phase
   // pomodoro + custom: seconds left while paused; endAt (ms) while running
-  remaining: FOCUS_DEFAULT,
+  remaining: settings.focusMinutes * 60,
   endAt: 0,
-  customDur: 5 * 60,
-  customName: 'Custom Timer',
+  customDur: settings.customSeconds,
+  customName: settings.customName || 'Custom Timer',
   // stopwatch: elapsed ms while paused; startAt (ms) while running
   swElapsed: 0,
   swStartAt: 0,
@@ -29,7 +32,16 @@ export const isCountdown = () => state.mode === 'pomodoro' || state.mode === 'cu
 export function totalTime() {
   if (state.mode === 'custom') return state.customDur;
   if (!state.isBreak) return state.focusDur;
-  return state.sessions % LONG_EVERY === 0 ? BREAK_LONG : BREAK_SHORT;
+  return isLongBreak() ? longBreak() : shortBreak();
+}
+
+const isLongBreak = () => state.sessions > 0 && state.sessions % cycleLength() === 0;
+
+/** 'focus' | 'short' | 'long' in Focus mode, null otherwise. */
+export function phase() {
+  if (state.mode !== 'pomodoro') return null;
+  if (!state.isBreak) return 'focus';
+  return isLongBreak() ? 'long' : 'short';
 }
 
 /** Seconds left on a countdown, rounded up so 00:00 shows only at the end. */
@@ -50,7 +62,8 @@ export function stopwatchMs(now = Date.now()) {
 /** 0..1 of the current countdown that has passed. */
 export function progress(now = Date.now()) {
   if (!isCountdown()) return 0;
-  const total = totalTime();
+  // The length the phase started with, so a settings change mid-phase does not jump the bar.
+  const total = state.mode === 'pomodoro' ? state.phaseTotal : state.customDur;
   if (total <= 0) return 0;
   return Math.min(1, Math.max(0, 1 - remainingMs(now) / (total * 1000)));
 }
@@ -79,7 +92,7 @@ export function reset() {
   if (state.mode === 'pomodoro') {
     state.isBreak = false;
     state.sessions = 0;
-    state.remaining = state.focusDur;
+    setPhaseFull();
   } else if (state.mode === 'custom') state.remaining = state.customDur;
   else if (state.mode === 'stopwatch') state.swElapsed = 0;
 }
@@ -88,21 +101,34 @@ export function reset() {
 export function advancePhase() {
   if (!state.isBreak) state.sessions++;
   state.isBreak = !state.isBreak;
-  state.remaining = totalTime();
+  setPhaseFull();
 }
 
+/** Steps the focus length by 5 minutes (5–90). Returns the new length in minutes, or 0. */
 export function adjustFocus(delta) {
-  if (state.running || state.mode !== 'pomodoro') return false;
-  if (delta > 0) state.focusDur = Math.min(3600, Math.ceil((state.focusDur + 1) / 300) * 300);
-  else state.focusDur = Math.max(60, Math.floor((state.focusDur - 1) / 300) * 300);
-  if (!state.isBreak) state.remaining = state.focusDur;
-  return true;
+  if (state.running || state.mode !== 'pomodoro') return 0;
+  if (delta > 0) state.focusDur = Math.min(5400, Math.ceil((state.focusDur + 1) / 300) * 300);
+  else state.focusDur = Math.max(300, Math.floor((state.focusDur - 1) / 300) * 300);
+  if (!state.isBreak) setPhaseFull();
+  return state.focusDur / 60;
+}
+
+/** Applies new phase lengths from settings to a Focus phase that has not started yet. */
+export function refreshDurations() {
+  const untouched = state.mode === 'pomodoro' && !state.running && state.remaining === state.phaseTotal;
+  state.focusDur = settings.focusMinutes * 60;
+  if (untouched) setPhaseFull();
+}
+
+function setPhaseFull() {
+  state.remaining = totalTime();
+  state.phaseTotal = state.remaining;
 }
 
 /** True when the state differs from a fresh start of its mode (switching would lose it). */
 export function isDirty() {
   if (state.running) return true;
-  if (state.mode === 'pomodoro') return state.remaining !== totalTime() || state.sessions > 0 || state.isBreak;
+  if (state.mode === 'pomodoro') return state.remaining !== state.phaseTotal || state.sessions > 0 || state.isBreak;
   if (state.mode === 'custom') return state.customDur > 0 && state.remaining !== state.customDur;
   if (state.mode === 'stopwatch') return state.swElapsed > 0;
   return false;
@@ -111,7 +137,7 @@ export function isDirty() {
 export function setMode(mode) {
   pause();
   state.mode = mode;
-  if (mode === 'pomodoro') state.remaining = totalTime();
+  if (mode === 'pomodoro') setPhaseFull();
   else if (mode === 'custom') state.remaining = state.customDur;
   else if (mode === 'stopwatch') state.swElapsed = 0;
 }
@@ -128,7 +154,7 @@ export function fmt(s) {
 export function modeLabel() {
   if (state.mode === 'pomodoro') {
     if (!state.isBreak) return 'Focus';
-    return state.sessions % LONG_EVERY === 0 ? 'Long Break' : 'Short Break';
+    return isLongBreak() ? 'Long Break' : 'Short Break';
   }
   if (state.mode === 'custom') return state.customName;
   if (state.mode === 'stopwatch') return 'Stopwatch';

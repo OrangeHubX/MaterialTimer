@@ -1,19 +1,108 @@
 // Generates the colour schemes for the preset seeds at build time (M3 2025 colour
-// spec, tonal-spot variant), so the page needs no colour library at run time.
+// spec, tonal-spot variant), so the page needs no colour library at run time, and
+// checks every foreground/background pair the app draws for WCAG contrast. The build
+// fails if a pair falls short.
 import { applyScheme, createScheme, tonalSpot } from 'material/theme/2025';
 
-export const PRESET_SEEDS = ['#4c8346', '#1a6ca8', '#b5264c', '#6750a4', '#b25e02', '#006b5f'];
+/** Warm presets. Tonal-spot takes the neutrals from the seed's hue, so warm seeds give warm surfaces. */
+export const PRESETS = [
+  { name: 'Clay', seed: '#b5654a' },
+  { name: 'Sage', seed: '#6f8f5c' },
+  { name: 'Honey', seed: '#b8862b' },
+  { name: 'Rose', seed: '#b05c76' },
+  { name: 'Lavender', seed: '#7d6bb0' },
+  { name: 'Sea', seed: '#3d8590' },
+];
+
+/** Night light: the dark scheme of this seed, whatever preset is picked. */
+export const NIGHT_SEED = '#b8862b';
+
+/**
+ * [foreground role, background role, minimum ratio, where]. 4.5:1 for text (WCAG 1.4.3),
+ * 3:1 for display-size text and graphics (1.4.3 large text, 1.4.11 non-text).
+ */
+export const PAIRS = [
+  ['on-surface', 'surface', 4.5, 'digits, labels on the face'],
+  ['on-surface', 'surface-container', 4.5, 'rail labels, page'],
+  ['on-surface', 'surface-container-low', 4.5, 'sheets'],
+  ['on-surface', 'surface-container-high', 4.5, 'alarm title, dialogs'],
+  ['on-surface-variant', 'surface', 4.5, 'date, hints, notes'],
+  ['on-surface-variant', 'surface-container', 4.5, 'rail labels'],
+  ['on-surface-variant', 'surface-container-low', 4.5, 'settings notes'],
+  ['primary', 'surface', 3, 'clock seconds (display size)'],
+  ['primary', 'surface-container-low', 4.5, 'settings section titles'],
+  ['on-primary', 'primary', 4.5, 'filled buttons'],
+  ['on-secondary-container', 'secondary-container', 4.5, 'tonal buttons'],
+  ['on-primary-container', 'primary-container', 4.5, 'digits over the focus fill'],
+  ['on-tertiary-container', 'tertiary-container', 4.5, 'digits over the break fill'],
+  ['primary', 'surface-container-high', 3, 'analog hour hand on the dial'],
+  ['on-surface', 'surface-container-high', 3, 'analog minute hand on the dial'],
+  ['tertiary', 'surface-container-high', 3, 'analog second hand on the dial'],
+  ['on-tertiary', 'tertiary', 4.5, 'play button on breaks'],
+  ['--app-on-break-container', '--app-break-container', 4.5, 'digits over the break fill'],
+];
+
+/** Night light draws the digits in on-surface-variant, dimmer than on-surface. */
+export const NIGHT_PAIRS = [
+  ['on-surface-variant', 'surface', 4.5, 'night digits'],
+  ['on-primary-container', 'primary-container', 4.5, 'night digits over the fill'],
+  ['--app-on-break-container', '--app-break-container', 4.5, 'night digits over the break fill'],
+];
+
+const hex = (argb) => `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`;
+
+/**
+ * The 2025 scheme, plus the break fill. A break fills most of the screen with the
+ * tertiary container. Dark 2025 schemes put tertiary-container at a light tone, which
+ * would flood a dark room with light, so dark schemes take tone 30 of the same
+ * tertiary palette (the classic M3 dark container tone) with tone 90 on it.
+ */
+function schemeVars(seed, mode) {
+  const vars = {};
+  const target = { style: { setProperty: (k, v) => (vars[k] = v) } };
+  const scheme = createScheme(seed, { variant: tonalSpot, mode, spec: '2025' });
+  applyScheme(scheme, target);
+  const dark = mode === 'dark';
+  vars['--app-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(30)) : vars['--mtrl-sys-color-tertiary-container'];
+  vars['--app-on-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(90)) : vars['--mtrl-sys-color-on-tertiary-container'];
+  return vars;
+}
 
 export function buildSchemes() {
-  const out = {};
-  for (const seed of PRESET_SEEDS) {
-    out[seed] = {};
-    for (const mode of ['light', 'dark']) {
-      const vars = {};
-      const target = { style: { setProperty: (k, v) => (vars[k] = v) } };
-      applyScheme(createScheme(seed, { variant: tonalSpot, mode, spec: '2025' }), target);
-      out[seed][mode] = vars;
+  const schemes = {};
+  for (const { seed } of PRESETS) schemes[seed] = { light: schemeVars(seed, 'light'), dark: schemeVars(seed, 'dark') };
+  return {
+    names: Object.fromEntries(PRESETS.map((p) => [p.seed, p.name])),
+    schemes,
+    night: schemeVars(NIGHT_SEED, 'dark'),
+  };
+}
+
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+export function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Returns the failing pairs, [] when every pair passes. */
+export function checkContrast(built, pairs = PAIRS, nightPairs = NIGHT_PAIRS) {
+  const fails = [];
+  const role = (vars, r) => vars[r.startsWith('--') ? r : `--mtrl-sys-color-${r}`];
+  const run = (label, vars, list) => {
+    for (const [fg, bg, min, where] of list) {
+      const ratio = contrast(role(vars, fg), role(vars, bg));
+      if (ratio < min) fails.push(`${label}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, needs ${min}:1 (${where})`);
     }
+  };
+  for (const [seed, modes] of Object.entries(built.schemes)) {
+    for (const [mode, vars] of Object.entries(modes)) run(`${built.names[seed]} ${mode}`, vars, pairs);
   }
-  return out;
+  run('Night', built.night, [...pairs, ...nightPairs]);
+  return fails;
 }

@@ -5,10 +5,16 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7fbf1",
-  "theme_color": "#f7fbf1",
+  "background_color": "#fff8f6",
+  "theme_color": "#fff8f6",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Focus", "url": "./index.html?mode=focus", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "5-minute timer", "short_name": "5 min", "url": "./index.html?t=5m", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Clock", "url": "./index.html?mode=clock", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Stopwatch", "url": "./index.html?mode=stopwatch", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
   ]
 }
