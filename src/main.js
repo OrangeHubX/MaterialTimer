@@ -68,6 +68,7 @@ const els = {
   fill: $('progress-fill'),
   chipSlot: $('mode-chip-slot'),
   sessions: $('sessions'),
+  laps: $('laps'),
   today: $('today'),
   analogSlot: $('analog-slot'),
   presets: $('presets'),
@@ -225,7 +226,10 @@ const setWave = (v) => {
 const resetBtn = iconButton('replay', 'Reset', { variant: 'tonal', size: 'medium', class: 'ctl-side' });
 const playBtn = iconButton('play_arrow-fill', 'Start', { variant: 'filled', size: playSize(), width: 'wide', shape: 'square', class: 'play-btn' });
 const skipBtn = iconButton('skip_next-fill', 'Skip to next phase', { variant: 'tonal', size: 'medium', class: 'ctl-side' });
-els.controls.append(resetBtn, playBtn, skipBtn);
+// Stopwatch: Lap takes the skip button's place (enabled while running).
+const lapBtn = iconButton('flag', 'Lap', { variant: 'tonal', size: 'medium', class: 'ctl-side', title: 'Lap (L)' });
+els.controls.append(resetBtn, playBtn, skipBtn, lapBtn);
+lapBtn.addEventListener('click', () => doLap());
 
 const decBtn = iconButton('remove', 'Shorter focus', { variant: 'tonal', size: 'small' });
 const incBtn = iconButton('add', 'Longer focus', { variant: 'tonal', size: 'small' });
@@ -667,9 +671,14 @@ function render() {
   els.durRow.classList.toggle('dimmed', state.running);
   els.durLabel.textContent = `${state.focusDur / 60} min`;
   els.controls.hidden = mode === 'clock';
-  // Keep the play button centred: the skip slot stays, invisible, outside Focus.
+  // Keep the play button centred: the skip slot stays, invisible, outside Focus;
+  // in Stopwatch, Lap takes it.
   skipBtn.style.visibility = mode === 'pomodoro' ? '' : 'hidden';
   skipBtn.tabIndex = mode === 'pomodoro' ? 0 : -1;
+  skipBtn.hidden = mode === 'stopwatch';
+  lapBtn.hidden = mode !== 'stopwatch';
+  lapBtn.disabled = !state.running;
+  renderLaps();
   const editable = mode === 'custom' && !state.running;
   els.time.classList.toggle('clickable', editable);
   els.time.tabIndex = editable ? 0 : -1;
@@ -812,6 +821,66 @@ function doReset() {
   scheduleCompletion();
   springFill();
   render();
+}
+
+// ---------------------------------------------------------------------------
+// Stopwatch laps: newest first, lap time and total; the fastest and slowest are
+// marked once there are three. The list hangs under the controls, out of the
+// layout, so the time and the controls never move; it scrolls in the room left.
+// ---------------------------------------------------------------------------
+
+const lapPad = (n) => String(n).padStart(2, '0');
+function lapText(ms) {
+  const cs = Math.floor(ms / 10);
+  const h = Math.floor(cs / 360000);
+  const m = Math.floor((cs % 360000) / 6000);
+  const s = Math.floor((cs % 6000) / 100);
+  const c = cs % 100;
+  return `${h ? `${h}:` : ''}${lapPad(m)}:${lapPad(s)}.${lapPad(c)}`;
+}
+
+let lapsShown = -1; // laps drawn, so render() only rebuilds when it changes
+function renderLaps(fresh = false) {
+  const laps = state.mode === 'stopwatch' ? state.laps : [];
+  els.laps.hidden = !laps.length;
+  if (laps.length === lapsShown) return;
+  lapsShown = laps.length;
+  const splits = laps.map((t, i) => t - (i ? laps[i - 1] : 0));
+  const marked = splits.length >= 3;
+  const fastest = marked ? splits.indexOf(Math.min(...splits)) : -1;
+  const slowest = marked ? splits.indexOf(Math.max(...splits)) : -1;
+  const rows = splits.map((split, i) => {
+    const tag = i === fastest ? h('span', { class: 'lap__tag lap__tag--fast' }, 'Fastest') : i === slowest ? h('span', { class: 'lap__tag lap__tag--slow' }, 'Slowest') : null;
+    return h(
+      'li',
+      { class: 'lap', 'aria-label': `Lap ${i + 1}: ${lapText(split)}, total ${lapText(laps[i])}${tag ? `, ${tag.textContent.toLowerCase()}` : ''}` },
+      h('span', { class: 'lap__n' }, `Lap ${i + 1}`),
+      h('span', { class: 'lap__tagslot' }, tag || ''),
+      h('span', { class: 'lap__time' }, lapText(split)),
+      h('span', { class: 'lap__total' }, lapText(laps[i])),
+    );
+  });
+  els.laps.replaceChildren(...rows.reverse());
+  layoutLaps();
+  const first = els.laps.firstElementChild;
+  if (fresh && first && !reducedMotion()) {
+    first.animate([{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], { duration: SPRING.defaultSpatial.duration, easing: SPRING.defaultSpatial.easing });
+    els.laps.scrollTop = 0;
+  }
+}
+
+/** The list may use the room between the controls and the face's bottom edge. */
+function layoutLaps() {
+  if (els.laps.hidden) return;
+  const inner = els.inner;
+  const bottom = inner.getBoundingClientRect().bottom - parseFloat(inner.ownerDocument.defaultView.getComputedStyle(inner).paddingBottom);
+  els.laps.style.maxHeight = `${Math.max(0, Math.floor(bottom - els.laps.getBoundingClientRect().top))}px`;
+}
+
+function doLap() {
+  if (!engine.lap()) return;
+  haptic('tap');
+  renderLaps(true);
 }
 
 function doSkip() {
@@ -2104,6 +2173,7 @@ const SHORTCUTS = [
   ['Space', 'Start or pause'],
   ['R', 'Reset'],
   ['N', 'Skip to the next phase (Focus)'],
+  ['L', 'Lap (Stopwatch)'],
   ['↑ ↓', 'Focus length ± 5 min'],
   ['T', 'Set a timer'],
   ['1 2 3 4', 'Clock, Focus, Timer, Stopwatch'],
@@ -2157,6 +2227,7 @@ function onKey(e) {
   else if (k === 'f' && document.fullscreenEnabled) toggleFullscreen();
   else if (k === 'p' && pipAllowed()) pip.toggle().catch(() => {});
   else if (k === 'n') doSkip();
+  else if (k === 'l') doLap();
   else if (k === 'c' && engine.isCountdown()) copyLink();
   else if (k === '?') {
     e.preventDefault();
@@ -2363,7 +2434,7 @@ const unlockAudio = () => {
 ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockAudio, true));
 
 // The colour split over the fill depends on the layout: the face's and the digits'.
-const splitObserver = new ResizeObserver(() => followFill());
+const splitObserver = new ResizeObserver(() => (followFill(), layoutLaps()));
 [els.face, els.tMove, els.subline].forEach((el) => splitObserver.observe(el));
 syncSettingsUI();
 render();

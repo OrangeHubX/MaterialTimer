@@ -25,6 +25,7 @@ export const state = {
   // stopwatch: elapsed ms while paused; startAt (ms) while running
   swElapsed: 0,
   swStartAt: 0,
+  laps: [], // stopwatch: the elapsed ms at each lap, oldest first
 };
 
 export const isCountdown = () => state.mode === 'pomodoro' || state.mode === 'custom';
@@ -94,7 +95,17 @@ export function reset() {
     state.sessions = 0;
     setPhaseFull();
   } else if (state.mode === 'custom') state.remaining = state.customDur;
-  else if (state.mode === 'stopwatch') state.swElapsed = 0;
+  else if (state.mode === 'stopwatch') {
+    state.swElapsed = 0;
+    state.laps = [];
+  }
+}
+
+/** Marks a lap on a running stopwatch. Returns false when there is nothing to mark. */
+export function lap(now = Date.now()) {
+  if (state.mode !== 'stopwatch' || !state.running) return false;
+  state.laps.push(stopwatchMs(now));
+  return true;
 }
 
 /** Moves a pomodoro to its next phase (focus → break → focus). */
@@ -139,7 +150,10 @@ export function setMode(mode) {
   state.mode = mode;
   if (mode === 'pomodoro') setPhaseFull();
   else if (mode === 'custom') state.remaining = state.customDur;
-  else if (mode === 'stopwatch') state.swElapsed = 0;
+  else if (mode === 'stopwatch') {
+    state.swElapsed = 0;
+    state.laps = [];
+  }
 }
 
 const pad = (n) => String(n).padStart(2, '0');

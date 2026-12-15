@@ -730,6 +730,64 @@ body.fs:not(.cv) #presets { display: none; }
   gap: 12px;
 }
 
+/* Stopwatch laps (main.js renderLaps): a segmented list hanging under the controls,
+   out of the layout, so nothing above it moves. Its height is set by layoutLaps(). */
+/* Stopwatch keeps --laps-room free under its controls from the start (three rows,
+   fewer on shorter screens), so the first lap does not move anything. */
+#face-bottom { position: relative; --laps-room: 0px; }
+#face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 124px; padding-bottom: calc(16px + var(--laps-room)); }
+@media (max-height: 820px) { #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 82px; } }
+@media (max-height: 560px) { #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 0px; } }
+body.pip #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 0px; padding-bottom: 0; }
+#laps {
+  position: absolute;
+  top: calc(100% - var(--laps-room)); /* 16px under the controls */
+  left: 50%;
+  translate: -50% 0;
+  width: min(400px, 92cqw);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 16px;
+}
+#laps[hidden] { display: none; }
+.lap {
+  display: grid;
+  grid-template-columns: 4.5em 1fr auto auto;
+  align-items: center;
+  column-gap: 16px;
+  flex: none;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--c-on-surface);
+  font: 400 14px/20px var(--app-font);
+  letter-spacing: 0.018em;
+  font-variant-numeric: tabular-nums;
+}
+.lap:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
+.lap:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
+.lap__n { color: var(--c-on-surface-variant); }
+.lap__time { font-weight: 500; }
+.lap__total { color: var(--c-on-surface-variant); }
+.lap__tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font: 500 11px/16px var(--app-font);
+  letter-spacing: 0.045em;
+}
+.lap__tag--fast { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+.lap__tag--slow { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+body.pip #laps { display: none; }
+
 /* A little more room between the duration and the controls. A margin on #dur-row
    (not on #controls), so it goes away with the row and the gap under the time stays
    --face-gap in every mode. */
