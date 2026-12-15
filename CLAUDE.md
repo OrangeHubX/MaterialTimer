@@ -85,7 +85,7 @@ The indicators in `indicators.js`:
 - **Components are `@m3e/web` elements** (`m3e-button`, `m3e-icon-button`, `m3e-dialog`, `m3e-bottom-sheet`, …), created with the helpers in `ui.js`. Style them through their `--m3e-*` variables and the `--md-sys-*` tokens, not by reaching into shadow DOM.
   - Slotted SVG icons are sized by m3e (`::slotted(svg)` 1em). Don't size `.app-icon` from page CSS: page rules beat `::slotted`.
 - **Compact window (< 600px):**
-  - The modes are an `m3e-nav-bar` at the bottom (`#bottom-nav`), and the top bar holds only the actions.
+  - The modes are an `m3e-nav-bar` at the bottom (`#bottom-nav`), and the top bar holds only the actions. The bar has at least 12px at each side (more for safe areas), so the end items and their pills keep off the screen's edges.
   - Settings and the keypad are bottom sheets.
   - Progress is **always the full-screen fill**.
   - A `ResizeObserver` measures the top bar and the nav bar into `--top-room` / `--bottom-room` on `:root`. `#face-inner` pads by them, so the time is centred in the space between the bars; the snackbar sits above the nav with them.
@@ -200,6 +200,7 @@ The indicators in `indicators.js`:
   - A horizontal swipe on `#face` changes mode (`swipeModes()`, through `trySwitchMode`, so it confirms when dirty).
   - It ignores swipes that start on `SWIPE_SKIP` (hands, presets, inputs, m3e buttons and chips), and swallows the click a swipe ends with.
   - `#face` is `touch-action: pan-y`.
+  - The face follows the finger at half its travel (a short rubber band at the first and last mode). A swipe that switches carries on in its direction (`slideToMode()`): the old mode slides out about 30% of the width and fades, `executeModeSwitch(mode, { instant: true })` swaps it, and the new one slides in from the other side on the default spatial spring (M3 shared axis X). If the timer is set or running, the face springs back and the switch asks first, then fades as a tap does.
 - **Hover:** under `@media (hover: none)` the m3e hover state layer is 0%, so a tapped key doesn't keep its hover tint.
 - **Haptics:**
   - Call `haptic('tick' | 'tap' | 'confirm' | 'heavy')` from `haptics.js`, never `navigator.vibrate` (except `alarmBuzz()` for the alarm).

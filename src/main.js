@@ -1458,11 +1458,17 @@ async function trySwitchMode(mode) {
   executeModeSwitch(mode);
 }
 
-function executeModeSwitch(mode) {
+/** With `instant`, the caller animates the face itself (a swipe's slide). */
+function executeModeSwitch(mode, { instant = false } = {}) {
   stopAlarm(false);
   engine.setMode(mode);
   set('lastMode', mode);
   scheduleCompletion();
+  if (instant) {
+    digits.reset();
+    render();
+    return;
+  }
   els.face.classList.add('switching');
   setTimeout(() => {
     digits.reset(); // the new mode's digits appear, they do not roll in
@@ -1826,8 +1832,11 @@ fidget(analog.element, () => analog.element);
 
 // ---------------------------------------------------------------------------
 // Swipe between modes (touch): left for the next mode, right for the previous.
-// The face follows the finger a little; at the first and last mode it only
-// stretches. A switch goes through trySwitchMode, so a running or set timer asks first.
+// The face follows the finger; at the first and last mode it only stretches. A
+// swipe that switches carries on in its direction: the old mode slides out and
+// fades, the new one slides in from the other side on the default spatial spring
+// (M3 shared axis X, for moving between peers). A running or set timer asks first
+// (trySwitchMode), and then switches with the usual fade.
 // ---------------------------------------------------------------------------
 
 const SWIPE_SKIP = '.a-grab, #presets, #timer-cards, input, .t-edit, button, m3e-icon-button, m3e-button, m3e-assist-chip, m3e-suggestion-chip, a';
@@ -1866,10 +1875,11 @@ function swipeModes() {
     if (g.samples.length > 8) g.samples.shift();
     const target = g.at + (dx < 0 ? 1 : -1);
     const edge = target < 0 || target >= MODES.length;
-    const pull = dx * (edge ? 0.12 : 0.35);
+    // Half the finger's travel toward a mode; a short rubber band at the ends.
+    const pull = edge ? Math.sign(dx) * 28 * (1 - Math.exp(-Math.abs(dx) / 120)) : dx * 0.5;
     inner.style.transition = 'none';
     inner.style.transform = `translateX(${pull.toFixed(1)}px)`;
-    inner.style.opacity = String(1 - Math.min(0.5, Math.abs(pull) / 300));
+    inner.style.opacity = edge ? '' : String(1 - Math.min(0.6, Math.abs(pull) / (face.clientWidth * 0.6)));
     const past = !edge && Math.abs(dx) > 64;
     if (past !== g.past) {
       g.past = past;
@@ -1886,14 +1896,45 @@ function swipeModes() {
     const speed = s.length > 1 ? (s[s.length - 1].x - s[0].x) / Math.max(1, s[s.length - 1].t - s[0].t) : 0;
     const target = gesture.at + (gesture.dx < 0 ? 1 : -1);
     const flick = Math.abs(speed) > 0.4 && Math.sign(speed) === Math.sign(gesture.dx);
-    settle(); // the face eases back, or fades out into the switch
-    if (e.type === 'pointerup' && target >= 0 && target < MODES.length && (gesture.past || flick)) trySwitchMode(MODES[target].id);
+    const go = e.type === 'pointerup' && target >= 0 && target < MODES.length && (gesture.past || flick);
+    if (go && !engine.isDirty() && !switchAnswer && !reducedMotion()) slideToMode(MODES[target].id, gesture.dx < 0 ? 1 : -1, speed);
+    else {
+      settle(); // the face springs back (and, if it asks, switches with the usual fade)
+      if (go) trySwitchMode(MODES[target].id);
+    }
     // A swipe that ends on the time must not also open the keypad: swallow the
     // click this pointerup may still produce, and only that one.
     face.addEventListener('click', stopClick, true);
     setTimeout(() => face.removeEventListener('click', stopClick, true), 0);
   };
   const stopClick = (c) => c.stopPropagation();
+
+  /** Carries a swipe on into the next mode. dir: 1 to the next mode, -1 to the previous. */
+  let sliding = false;
+  async function slideToMode(mode, dir, speed) {
+    if (sliding) return;
+    sliding = true;
+    const w = face.clientWidth;
+    const shift = Math.min(160, w * 0.3);
+    const from = { transform: inner.style.transform || 'none', opacity: inner.style.opacity || '1' };
+    inner.style.transition = 'none';
+    inner.getAnimations().forEach((a) => a.cancel());
+    // Out: from where the finger left it, on in the same direction; quicker after a flick.
+    const outMs = Math.abs(speed) > 0.8 ? 90 : 130;
+    const out = inner.animate([from, { transform: `translateX(${-dir * shift}px)`, opacity: 0 }], { duration: outMs, easing: 'cubic-bezier(0.3, 0, 0.8, 0.15)', fill: 'forwards' });
+    haptic('confirm');
+    await out.finished.catch(() => {});
+    executeModeSwitch(mode, { instant: true });
+    inner.style.transform = '';
+    inner.style.opacity = '';
+    out.cancel();
+    // In: from the other side, the movement on the spring, the fade quicker.
+    inner.animate([{ transform: `translateX(${dir * shift}px)` }, { transform: 'none' }], SPRING.defaultSpatial);
+    await inner.animate([{ opacity: 0 }, { opacity: 1 }], SPRING.defaultEffects).finished.catch(() => {});
+    inner.style.transition = '';
+    sliding = false;
+  }
+
   face.addEventListener('pointerup', end);
   face.addEventListener('pointercancel', end);
 }

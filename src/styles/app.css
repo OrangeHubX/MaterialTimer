@@ -249,7 +249,9 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
     position: fixed;
     inset: auto 0 0 0;
     z-index: 3;
-    padding-bottom: env(safe-area-inset-bottom);
+    /* Room at the sides, so the first and last items (and their pills) don't touch
+       the screen's edges; more where the screen is curved or notched. */
+    padding: 0 max(12px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
     background: var(--c-bar);
     transition: background-color var(--spring-slow-effects);
   }
