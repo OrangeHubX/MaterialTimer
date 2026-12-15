@@ -43,6 +43,7 @@ import { settings, set, onChange } from './settings.js';
 import { applyTheme, PRESET_SEEDS, presetName, syncNight, isNight } from './theme.js';
 import * as engine from './engine.js';
 import { createPendulum, pendulumMarkup } from './pendulum.js';
+import { createIndicators, INDICATORS } from './indicators.js';
 import { createPiP } from './pip.js';
 import * as sound from './sound.js';
 import { readUrl, queryFor, writeUrl, linkFor, durationLabel } from './url.js';
@@ -90,6 +91,7 @@ const els = {
   analogSlot: $('analog-slot'),
   presets: $('presets'),
   pendulum: $('sw-pendulum'),
+  swInd: $('sw-ind'),
   time: $('time'),
   tWrap: document.querySelector('#time .t-wrap'),
   miniClock: $('mini-clock'),
@@ -216,12 +218,22 @@ function renderToday() {
   els.today.textContent = s.sessions ? `Today: ${s.sessions} ${s.sessions === 1 ? 'session' : 'sessions'} · ${time}` : '';
 }
 
+// Stopwatch indicator: the pendulum, or one of the others (indicators.js).
+const swKind = () => (INDICATORS.includes(settings.swIndicator) ? settings.swIndicator : 'pendulum');
+const swShown = () => settings.showPendulum && state.mode === 'stopwatch';
 els.pendulum.innerHTML = pendulumMarkup();
 const pendulum = createPendulum(
   els.pendulum,
-  () => settings.showPendulum && state.mode === 'stopwatch' && state.running,
+  () => swShown() && swKind() === 'pendulum' && state.running,
   () => engine.stopwatchMs(),
 );
+const indicators = createIndicators(els.swInd, {
+  createProgress,
+  kind: swKind,
+  visible: () => swShown() && swKind() !== 'pendulum',
+  running: () => state.running,
+  elapsedMs: () => engine.stopwatchMs(),
+});
 
 const wave = createProgress({
   variant: 'linear',
@@ -631,7 +643,8 @@ function render() {
   if (engine.isDirty() || alarmOpen) resetBtn.enable();
   else resetBtn.disable();
   els.time.setAttribute('role', mode === 'clock' ? 'text' : 'timer');
-  els.pendulum.hidden = !(settings.showPendulum && mode === 'stopwatch');
+  els.pendulum.hidden = !(swShown() && swKind() === 'pendulum');
+  els.swInd.hidden = !(swShown() && swKind() !== 'pendulum');
   els.waveSlot.hidden = !(useWave() && countdown);
   if (els.waveSlot.hidden) wave.hide();
   else wave.show();
@@ -655,6 +668,7 @@ function render() {
 
   writeUrl(currentQuery());
   pendulum.sync();
+  indicators.sync();
   syncFill();
   renderTime();
   scheduleTick();
@@ -985,8 +999,11 @@ keypadCancel.on('click', () => keypadSheet.close());
 keypadStart.on('click', () => commitKeypad());
 
 function renderKeypad() {
+  // Typed digits fill from the right in the accent; the zeros still waiting are dim.
   const p = keypadVal.padStart(6, '0');
-  keypadDisplay.innerHTML = `<span>${p.slice(0, 2)}</span><small>h</small><span>${p.slice(2, 4)}</span><small>m</small><span>${p.slice(4, 6)}</span><small>s</small>`;
+  const typedFrom = 6 - keypadVal.length;
+  const digits = (a) => [a, a + 1].map((i) => `<span class="${i >= typedFrom ? 'on' : ''}">${p[i]}</span>`).join('');
+  keypadDisplay.innerHTML = `${digits(0)}<small>h</small>${digits(2)}<small>m</small>${digits(4)}<small>s</small>`;
   keypadDisplay.classList.toggle('empty', !keypadVal);
   keypadStart.element.disabled = !keypadVal || /^0+$/.test(keypadVal);
 }
@@ -1315,14 +1332,15 @@ function switchRow(parent, label, key, note) {
   return sw;
 }
 
-function choiceGroup(label, key, options, onPick) {
+/** Equal widths by default; `fit` sizes each button to its label, for long labels. */
+function choiceGroup(label, key, options, onPick, { fit = false } = {}) {
   const g = createButtonGroup({
     kind: 'connected',
     selection: 'single',
     required: true,
     variant: 'tonal',
     size: 's',
-    equalWidth: true,
+    equalWidth: !fit,
     ariaLabel: label,
     buttons: options.map((o) => ({ ...o, selected: settings[key] === o.value })),
   });
@@ -1475,9 +1493,16 @@ switchRow(clockSec, 'Ticking sound', 'tickSound', 'A soft tick each second. Star
 const tickVolume = sliderBlock(clockSec, 'tickVolume', { min: 5, max: 100, step: 5, text: (v) => `Tick volume: ${v}%`, ariaLabel: 'Tick volume' });
 
 // Pendulum
-const pendSec = section('Stopwatch pendulum');
-switchRow(pendSec, 'Show pendulum', 'showPendulum');
-switchRow(pendSec, 'Keep it in full-screen idle', 'showPendulumIdle', 'Stays visible when the controls hide');
+const pendSec = section('Stopwatch indicator');
+switchRow(pendSec, 'Show indicator', 'showPendulum');
+const swStyleGroup = choiceGroup('Indicator style', 'swIndicator', [
+  { text: 'Pendulum', value: 'pendulum' },
+  { text: 'Wave', value: 'wave' },
+  { text: 'Dots', value: 'dots' },
+  { text: 'Breathe', value: 'breath' },
+], null, { fit: true });
+const swStyleBlock = labelled(pendSec, 'Style', swStyleGroup.element).block;
+const swIdleRow = switchRow(pendSec, 'Keep it in full-screen idle', 'showPendulumIdle', 'Stays visible when the controls hide');
 
 // Display
 const dispSec = section('Display');
@@ -1488,7 +1513,7 @@ const miniGroup = choiceGroup('Clock in other modes', 'miniClock', [
   { text: 'Off', value: 'off' },
   { text: 'Time', value: 'time' },
   { text: 'Time and date', value: 'datetime' },
-]);
+], null, { fit: true });
 labelled(dispSec, 'Clock in other modes', miniGroup.element);
 
 // Keyboard (devices with a mouse or trackpad)
@@ -1524,6 +1549,7 @@ function syncSettingsUI() {
   psBlock.hidden = !settings.psEnabled;
   nightFrom.block.hidden = nightTo.block.hidden = !settings.nightLight;
   numbersRow.element.hidden = settings.clockFace !== 'analog';
+  swStyleBlock.hidden = swIdleRow.element.hidden = !settings.showPendulum;
   tickVolume.block.hidden = !settings.tickSound;
   progressBlock.hidden = isCompact();
   sliders.forEach((sl) => sl.sync());
@@ -1781,6 +1807,7 @@ const pip = createPiP({
     skipBtn.setSize(inWin ? 's' : 'm');
     actions.forEach((a) => a.pipBtn && a.pipBtn.setIcon(icon(open ? 'pip_exit' : 'picture_in_picture_alt')));
     pendulum.restart();
+    indicators.restart();
     alarmShape.stop();
     if (alarmOpen) alarmShape.start();
     render();
@@ -1892,4 +1919,4 @@ syncWakeLock();
 document.body.classList.add('ready');
 
 // For automated checks only: read-only view of the state.
-window.__mt = { state, engine, settings, pip, sound: sound.debug, night: isNight };
+window.__mt = { state, engine, settings, pip, sound: sound.debug, night: isNight, indicator: indicators.debug };
