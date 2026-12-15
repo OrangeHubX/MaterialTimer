@@ -13,6 +13,9 @@ import { SPRING, reducedMotion } from './ui.js';
 /**
  * @param {HTMLElement[]} layers  elements that each get a copy of the cells
  */
+/** Must match --roll-fade in app.css. */
+const ROLL_FADE = '0.22em';
+
 export function createDigits(layers) {
   let shape = ''; // the structure of the current cells: segment classes and lengths
   let cells = []; // per layer: [{ d, g, ch }]
@@ -66,7 +69,10 @@ export function createDigits(layers) {
         c.d.dataset.dir = dir;
         c.g.dataset.prev = prev;
         c.d.classList.add('rolling');
-        const from = dir === 'down' ? '-100%' : '100%';
+        // One cell plus the fade band (--roll-fade in app.css): the glyph that comes
+        // in starts, and the one that goes out ends, wholly outside the cell's
+        // visible box. At only 100% the glyph's ink already showed in the band.
+        const from = dir === 'down' ? `calc(-100% - ${ROLL_FADE})` : `calc(100% + ${ROLL_FADE})`;
         const a = c.g.animate([{ transform: `translateY(${from})` }, { transform: 'translateY(0)' }], SPRING.fastSpatial);
         a.onfinish = a.oncancel = () => {
           if (c.g.getAnimations().length) return;
