@@ -173,6 +173,7 @@ The indicators in `indicators.js`:
   - The dial is `materialShapePath('cookie12Sided')`, with optional numerals; the hands turn by the shortest way.
   - Each hand has an invisible wide `.a-grab` line on top to drag it (pointer capture); on release it springs back to the time.
   - The visible hands are **filled stadium paths** (`bar()` in `analog.js`), not stroked lines: thick strokes at an angle rasterised with stepped edges on Windows. The invisible `.a-grab` lines stay strokes.
+  - The minute hand steps once a minute (the hour hand with it); only the second hand moves every second. Springing the long hands a fraction of a degree each second made their edge steps crawl visibly at 100% scaling. `paint()` skips a transform that hasn't changed.
   - **Hands turn through the SVG `transform` attribute with a JS spring, never a CSS transform/transition.** Chrome gives a CSS-transformed SVG element its own compositor layer, and where the GPU compositor skips layer-edge anti-aliasing (Windows) the hands' long sides come out jagged.
 - **Settings keys:**
   - v3.1 renamed the last v1.x keys: `showPendulum` → `swIndicatorOn`, `showPendulumIdle` → `swIndicatorIdle`, `psEnabled` → `powerSave`, `psMinutes` → `powerSaveMinutes`.
