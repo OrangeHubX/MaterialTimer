@@ -68,7 +68,8 @@
           </div>
           <div id="face-mid">
             <div id="analog-slot" hidden></div>
-            <div id="time" role="timer" aria-atomic="true"><span class="t-wrap">00:00</span></div>
+            <!-- .t-wrap holds the digits; .t-over is an aria-hidden copy painted in the fill's on-colour, clipped to where the fill is. -->
+            <div id="time" role="timer" aria-atomic="true"><span class="t-move"><span class="t-wrap t-layer"></span><span class="t-over t-layer" aria-hidden="true"></span></span></div>
           </div>
           <div id="face-bottom" class="face-group">
             <div id="subline"></div>

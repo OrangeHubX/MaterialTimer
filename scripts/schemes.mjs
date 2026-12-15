@@ -46,6 +46,12 @@ export const PAIRS = [
   ['on-surface-variant', '--app-break-surface', 4.5, 'date, today line on a break'],
   ['on-surface-variant', '--app-break-container', 3, 'outlines and hints over the break fill'],
   ['on-surface', 'surface-container-highest', 4.5, 'keypad keys'],
+  ['--app-on-break-tonal', '--app-break-tonal', 4.5, 'tonal buttons on a break'],
+  ['on-surface-variant', '--app-break-bar', 4.5, 'nav labels on a break'],
+  ['on-surface', '--app-break-bar', 4.5, 'nav active label on a break'],
+  ['--app-on-break-tonal', '--app-break-bar', 4.5, 'nav active icon on a break'],
+  ['on-surface', 'surface-container-high', 4.5, 'dialog text, side sheet'],
+  ['inverse-on-surface', 'inverse-surface', 4.5, 'slider value label, snackbar'],
   ['outline', 'surface-container-low', 3, 'keypad digits not typed yet (display size)'],
 ];
 
@@ -71,14 +77,23 @@ const hex = (argb) => `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`;
  */
 function schemeVars(seed, mode) {
   const vars = {};
-  const target = { style: { setProperty: (k, v) => (vars[k] = v) } };
+  // material's generator writes --mtrl-sys-color-*; @m3e/web reads the standard
+  // --md-sys-color-* roles, so the keys are renamed.
+  const target = { style: { setProperty: (k, v) => (vars[k.replace('--mtrl-sys-', '--md-sys-')] = v) } };
   const scheme = createScheme(seed, { variant: tonalSpot, mode, spec: '2025' });
   applyScheme(scheme, target);
   const dark = mode === 'dark';
-  vars['--app-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(30)) : vars['--mtrl-sys-color-tertiary-container'];
-  vars['--app-on-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(90)) : vars['--mtrl-sys-color-on-tertiary-container'];
+  vars['--app-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(30)) : vars['--md-sys-color-tertiary-container'];
+  vars['--app-on-break-container'] = dark ? hex(scheme.tertiaryPalette.tone(90)) : vars['--md-sys-color-on-tertiary-container'];
   vars['--app-break-surface'] = hex(scheme.tertiaryPalette.tone(dark ? 15 : 95));
-  vars['--app-break-accent'] = dark ? hex(scheme.tertiaryPalette.tone(80)) : vars['--mtrl-sys-color-tertiary'];
+  vars['--app-break-accent'] = dark ? hex(scheme.tertiaryPalette.tone(80)) : vars['--md-sys-color-tertiary'];
+  // Tonal buttons and the nav's active pill on a break: a tertiary tone that stands
+  // apart from both the break surface and the break fill (which sit at 88-95 in light
+  // schemes and 15/30 in dark ones).
+  vars['--app-break-tonal'] = hex(scheme.tertiaryPalette.tone(dark ? 40 : 80));
+  vars['--app-on-break-tonal'] = hex(scheme.tertiaryPalette.tone(dark ? 95 : 10));
+  // The navigation bar and top bar on a break: a tertiary-tinted surface container.
+  vars['--app-break-bar'] = hex(scheme.tertiaryPalette.tone(dark ? 20 : 90));
   return vars;
 }
 
@@ -107,7 +122,7 @@ export function contrast(a, b) {
 /** Returns the failing pairs, [] when every pair passes. */
 export function checkContrast(built, pairs = PAIRS, nightPairs = NIGHT_PAIRS) {
   const fails = [];
-  const role = (vars, r) => vars[r.startsWith('--') ? r : `--mtrl-sys-color-${r}`];
+  const role = (vars, r) => vars[r.startsWith('--') ? r : `--md-sys-color-${r}`];
   const run = (label, vars, list) => {
     for (const [fg, bg, min, where] of list) {
       const ratio = contrast(role(vars, fg), role(vars, bg));

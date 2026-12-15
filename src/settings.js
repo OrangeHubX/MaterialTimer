@@ -26,7 +26,7 @@ const DEFAULTS = {
   miniClock: 'off', // 'off' | 'time' | 'datetime': a small clock in the other modes
   timeScale: 100, // digit size, percent
   showPendulum: true, // shows the stopwatch indicator (the v1.x key)
-  swIndicator: 'pendulum', // 'pendulum' | 'wave' | 'dots' | 'breath'
+  swIndicator: 'pendulum', // 'pendulum' | 'wave' | 'dots' | 'ripple' ('breath' from v2.3 reads as 'ripple')
   showPendulumIdle: false,
   psEnabled: false,
   psMinutes: 5,
@@ -120,6 +120,8 @@ function read(key) {
     }
   }
   if (key === 'seed') return SEED_MIGRATION[raw.toLowerCase()] || raw;
+  // v2.3's Breathe indicator became Ripple in v3.0.
+  if (key === 'swIndicator' && raw === 'breath') return 'ripple';
   return raw;
 }
 
