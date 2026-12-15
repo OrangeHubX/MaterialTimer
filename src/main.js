@@ -336,6 +336,28 @@ const rail = h('m3e-nav-rail', { 'aria-label': 'Modes' }, ...navItems());
 const bottomNav = h('m3e-nav-bar', { mode: 'compact', 'aria-label': 'Modes' }, ...navItems());
 els.bottomNav.append(bottomNav);
 
+// The phone bar shows only the selected item's label (M3: "show label on active
+// only"); the others are icons, centred in the bar. When an item is selected its icon
+// and pill rise on the default spatial spring and the label fades in under them.
+// m3e's item is a column (32px icon, 4px gap, an empty collapsible, 4px gap, 16px
+// label), so an icon drops by (4 + 4 + 16) / 2 = 12px to sit centred. The label stays in the item's accessible name.
+const NAV_LABEL_CSS = `
+:host(:not([selected])) .indicator, :host(:not([selected])) .icon-wrapper { translate: 0 12px; }
+:host(:not([selected])) .label { opacity: 0; scale: 0.8; }
+.label { transform-origin: 50% 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .indicator, .icon-wrapper { transition: translate var(--spring-default-spatial); }
+  .label { transition: opacity var(--spring-fast-effects), scale var(--spring-fast-spatial); }
+}`;
+function navLabelsOnActive() {
+  for (const it of bottomNav.querySelectorAll('m3e-nav-item')) {
+    const root = it.shadowRoot;
+    if (!root || root.querySelector('style[data-mt]')) continue;
+    root.append(h('style', { 'data-mt': '' }, NAV_LABEL_CSS));
+  }
+}
+customElements.whenDefined('m3e-nav-item').then(() => requestAnimationFrame(navLabelsOnActive));
+
 function setNavActive(nav, mode) {
   nav.querySelectorAll('m3e-nav-item').forEach((it) => {
     const on = it.dataset.mode === mode;
@@ -406,11 +428,9 @@ function timeText(now = Date.now()) {
     return [c.hm + (c.secs ? `:${c.secs}` : '') + (c.period ? ` ${c.period}` : ''), c.date];
   }
   if (state.mode === 'stopwatch') return [engine.fmt(Math.floor(engine.stopwatchMs(now) / 1000)), ''];
-  let hint = '';
-  if (state.mode === 'custom') {
-    if (timeEdit.open) hint = 'Enter or ▶ to start · Esc to cancel';
-    else hint = finePointer.matches ? 'Click the time to change it' : 'Tap the time to change it';
-  }
+  // A faint pencil beside the time says it can be changed (CSS, #time.clickable);
+  // the keys are spelled out only while editing.
+  const hint = state.mode === 'custom' && timeEdit.open ? 'Enter or ▶ to start · Esc to cancel' : '';
   return [engine.fmt(engine.remainingSeconds(now)), hint];
 }
 
@@ -731,6 +751,7 @@ function render() {
   saveTimers();
   const editable = mode === 'custom' && !state.running;
   els.time.classList.toggle('clickable', editable);
+  els.time.title = editable ? 'Change the time' : '';
   els.time.tabIndex = editable ? 0 : -1;
   if (!editable && timeEdit.open) closeTimeEdit();
   // Reset does nothing on a fresh start, so it shows disabled there.
