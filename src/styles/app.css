@@ -14,8 +14,9 @@
   --c-primary-container: var(--mtrl-sys-color-primary-container);
   --c-on-primary-container: var(--mtrl-sys-color-on-primary-container);
   --c-page: var(--mtrl-sys-color-surface-container);
-  /* Digits: on-surface, dimmed to on-surface-variant by night light. */
-  --c-digits: var(--c-on-surface);
+
+  /* Digit size (Settings → Appearance), set by theme.js. */
+  --time-scale: 1;
 
   --shape-xl: 28px;
   --shape-xl-inc: 32px;
@@ -27,6 +28,10 @@
   --spring-fast-effects: 175ms linear(0, 0.075, 0.227, 0.39, 0.537, 0.657, 0.751, 0.822, 0.874, 0.912, 0.939, 0.958, 0.971, 0.98, 0.987, 0.991, 0.994, 0.996, 0.997, 0.998, 0.999, 0.999, 0.999, 1, 1);
   --spring-default-effects: 250ms linear(0, 0.066, 0.203, 0.355, 0.496, 0.616, 0.713, 0.788, 0.845, 0.888, 0.92, 0.943, 0.96, 0.971, 0.98, 0.986, 0.99, 0.993, 0.995, 0.997, 0.998, 0.998, 0.999, 0.999, 1);
   --spring-slow-effects: 350ms linear(0, 0.065, 0.2, 0.351, 0.491, 0.611, 0.708, 0.783, 0.841, 0.885, 0.917, 0.941, 0.958, 0.97, 0.979, 0.985, 0.99, 0.993, 0.995, 0.997, 0.998, 0.998, 0.999, 0.999, 1);
+  /* Underdamped springs (damping 0.4 / 0.5) for the fidgets and the digits' weight:
+     a visible overshoot that settles. */
+  --spring-bouncy: 950ms linear(0, 0.06, 0.212, 0.415, 0.634, 0.839, 1.011, 1.138, 1.217, 1.251, 1.248, 1.217, 1.17, 1.115, 1.061, 1.013, 0.976, 0.952, 0.938, 0.936, 0.941, 0.952, 0.965, 0.979, 0.992, 1.003, 1.01, 1.015, 1.016, 1.016, 1.013, 1.01, 1.007, 1.003, 1, 0.998, 1);
+  --spring-weight: 950ms linear(0, 0.044, 0.158, 0.311, 0.482, 0.65, 0.802, 0.93, 1.029, 1.099, 1.142, 1.161, 1.161, 1.148, 1.126, 1.099, 1.071, 1.045, 1.022, 1.003, 0.989, 0.98, 0.975, 0.973, 0.975, 0.977, 0.982, 0.986, 0.991, 0.995, 0.998, 1.001, 1.003, 1.004, 1.004, 1.004, 1);
 
   /* The wavy progress bar's wave drifts slowly: a quarter wavelength per second. */
   --mtrl-progress-wave-speed: 0.25;
@@ -36,10 +41,7 @@
   --app-font: "Allo Sharp", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-:root[data-night] { --c-digits: var(--c-on-surface-variant); }
-
-/* Where the fill's top edge crosses the digits (set from JS). Registered so it can
-   transition in step with the fill's height. */
+/* Where the fill's top edge crosses the digits (set from JS each frame while it does). */
 @property --split {
   syntax: '<length>';
   inherits: false;
@@ -135,29 +137,34 @@ body:not(.ready) #face-inner { opacity: 0; }
   position: relative;
   flex: 1;
   display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
   container-type: size;
   border-radius: var(--shape-xl-inc);
-  background: var(--c-surface);
+  background: var(--c-face);
   transition: border-radius var(--spring-default-spatial), background-color var(--spring-slow-effects);
-  /* Phase roles: Focus (and the timer) on primary, breaks on tertiary. */
+  /* Phase roles: Focus, the timer, the clock and the stopwatch on primary; breaks on
+     a tertiary-tinted surface with tertiary digits and fill. */
+  --c-face: var(--c-surface);
   --c-accent: var(--c-primary);
   --c-fill: var(--c-primary-container);
   --c-on-fill: var(--c-on-primary-container);
   --c-track: var(--mtrl-sys-color-secondary-container);
+  --c-digits: var(--c-accent);
 }
 
 #face[data-phase="short"],
 #face[data-phase="long"] {
-  --c-accent: var(--mtrl-sys-color-tertiary);
+  --c-face: var(--app-break-surface);
+  --c-accent: var(--app-break-accent);
   --c-fill: var(--app-break-container);
   --c-on-fill: var(--app-on-break-container);
   --c-track: var(--app-break-container);
 }
 
-/* On a break the face's buttons and chip move to the tertiary roles too. */
+/* Night light: dim digits whatever the phase. */
+:root[data-night] #face { --c-digits: var(--c-on-surface-variant); }
+
+/* On a break the face's buttons move to the tertiary roles too. */
 #face[data-phase="short"] #face-inner,
 #face[data-phase="long"] #face-inner {
   --mtrl-sys-color-primary: var(--mtrl-sys-color-tertiary);
@@ -170,20 +177,30 @@ body:not(.ready) #face-inner { opacity: 0; }
   --mtrl-sys-color-secondary-container: var(--c-track);
 }
 
-#face.snap #progress-fill,
-#face.snap #time,
-#face.snap #subline { transition: none !important; }
-
+/* Three rows: whatever shows above and below, the time sits at the face's centre.
+   A group that needs more room than its half takes it from the other one. */
 #face-inner {
   position: relative;
   z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  justify-items: center;
+  padding: 24px;
+  transition: opacity var(--spring-fast-effects), transform var(--spring-fast-spatial);
+}
+
+.face-group {
   display: flex;
   flex-direction: column;
   align-items: center;
   max-width: 100%;
-  padding: 24px;
-  transition: opacity var(--spring-fast-effects), transform var(--spring-fast-spatial);
 }
+
+#face-top { align-self: end; padding-bottom: 16px; }
+#face-bottom { align-self: start; }
+#face-mid { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 
 #face.switching #face-inner {
   opacity: 0;
@@ -206,35 +223,49 @@ body:not(.ready) #face-inner { opacity: 0; }
   }
   #top-actions { display: flex; }
   #stage { padding: 0; }
-  #face {
-    border-radius: 0;
-    background: var(--c-surface);
-  }
+  #face { border-radius: 0; }
   #face-inner { padding-top: 72px; }
-  #time { font-size: clamp(56px, min(25cqw, 30cqh), 420px); }
-  #time.long { font-size: clamp(44px, min(18cqw, 26cqh), 320px); }
-  body[data-app-mode="clock"] #time { font-size: clamp(64px, min(25cqw, 36cqh), 480px); }
 }
 
 /* Full screen: the face takes the whole screen; the rail floats over it. */
 body.fs #app { grid-template-columns: minmax(0, 1fr); }
 body.fs #rail { position: fixed; inset: 0 auto 0 0; background: transparent; }
 body.fs #stage { padding: 0; }
-body.fs #face { border-radius: 0; background: var(--c-surface); }
+body.fs #face { border-radius: 0; }
 
 /* ------------------------------------------------------------- the face */
+
+#mini-clock {
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-on-surface-variant);
+  white-space: nowrap;
+}
 
 #mode-chip-slot {
   display: flex;
   align-items: center;
-  gap: 4px;
+  /* The link button's 48px target must not reach over the chip. */
+  gap: 12px;
   margin-bottom: 16px;
 }
 
 .link-btn.mtrl-icon-button { color: var(--c-on-surface-variant); }
 
-.mode-chip.mtrl-chip { pointer-events: none; }
+.mode-chip.mtrl-chip { pointer-events: none; transition: background-color var(--spring-slow-effects), outline-color var(--spring-slow-effects); }
 .mode-chip.editable.mtrl-chip { pointer-events: auto; cursor: pointer; }
+
+/* On a break the chip turns into a tonal tertiary chip. */
+#face[data-phase="short"] .mode-chip.mtrl-chip,
+#face[data-phase="long"] .mode-chip.mtrl-chip {
+  background: var(--app-break-container);
+  outline-color: transparent;
+  --mtrl-chip-label-color: var(--app-on-break-container);
+  --mtrl-chip-leading-color: var(--app-on-break-container);
+}
 
 .mode-dot {
   display: block;
@@ -244,6 +275,12 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
   border-radius: 50%;
   background: var(--c-accent);
 }
+
+.mode-cup { display: none; width: 18px; height: 18px; }
+#face[data-phase="short"] .mode-cup,
+#face[data-phase="long"] .mode-cup { display: block; }
+#face[data-phase="short"] .mode-dot,
+#face[data-phase="long"] .mode-dot { display: none; }
 
 #face.running .mode-dot { animation: pulse-dot 1.8s ease-in-out infinite; }
 
@@ -262,9 +299,9 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
 
 #today {
   min-height: 1.4em;
-  margin-bottom: 8px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
+  letter-spacing: 0.016em;
   color: var(--c-on-surface-variant);
 }
 
@@ -284,12 +321,11 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
 /* Stopwatch pendulum: v1.5 design, colours from the theme. */
 #sw-pendulum {
   display: flex;
-  width: 100%;
-  max-width: 190px;
+  width: 190px;
+  max-width: 100%;
   justify-content: space-between;
   align-items: flex-end;
   height: 14px;
-  margin: 0 auto 12px auto;
   transition: opacity 0.3s;
 }
 
@@ -305,65 +341,122 @@ body.fs #face { border-radius: 0; background: var(--c-surface); }
 .pline.adj-1 { height: 10px; background: var(--mtrl-sys-color-outline-variant); }
 .pline.adj-2 { height: 8px; background: var(--c-on-surface-variant); }
 
+/* The digits. Size: --t per context (below), times the user's Digit size.
+   Weight springs from light (idle, paused) to bold (running). */
 #time {
+  --t: min(23cqw, 30cqh);
   display: flex;
-  align-items: baseline;
   justify-content: center;
-  font-size: clamp(56px, min(23cqw, 30cqh), 420px);
-  font-weight: 500;
+  max-width: 100%;
+  font-size: calc(clamp(40px, var(--t), 640px) * var(--time-scale));
+  font-weight: 300;
   line-height: 1;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--c-digits);
-  transition: font-size var(--spring-default-spatial), color var(--spring-slow-effects), transform var(--spring-fast-spatial);
+  transition: font-size var(--spring-default-spatial), font-weight var(--spring-weight), color var(--spring-slow-effects);
+}
+
+#time.long { --t: min(16cqw, 26cqh); }
+#face[data-app-mode="clock"] #time { --t: min(24cqw, 36cqh); font-weight: 400; }
+#face.running #time { font-weight: 600; }
+
+/* The part that moves: bounces and the colour split happen here, so the click
+   target (#time) never changes size under the pointer. Padding gives glyph
+   overshoot room inside the box that background-clip: text paints. */
+#time .t-wrap {
+  display: flex;
+  align-items: baseline;
+  padding: 0.14em 0.06em;
+  margin: -0.14em -0.06em;
+  transform-origin: 50% 55%;
   --c-above: var(--c-digits);
 }
 
-#time.long { font-size: clamp(48px, min(16cqw, 26cqh), 320px); }
-
 #time.clickable { cursor: pointer; border-radius: var(--shape-xl); outline-offset: 8px; }
-#time.clickable:active { transform: scale(0.96); }
 #time:focus-visible { outline: 3px solid var(--mtrl-sys-color-secondary); }
 
 #time .t-secs {
   font-size: 0.42em;
   margin-inline-start: 0.12em;
-  color: var(--c-primary);
-  font-weight: 600;
+  color: var(--c-on-surface-variant);
+  font-weight: 500;
 }
 
 #time .t-period {
   font-size: 0.24em;
   margin-inline-start: 0.3em;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--c-on-surface-variant);
 }
 
-body[data-app-mode="clock"] #time { font-size: clamp(64px, min(24cqw, 36cqh), 480px); }
+/* Timer: set the time in place (mouse, pen, keyboard). */
+.t-edit {
+  display: none;
+  align-items: baseline;
+  font-weight: 400;
+}
+
+#time.editing .t-wrap { display: none; }
+#time.editing .t-edit { display: flex; }
+
+.t-edit input {
+  width: 1.3em;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0.12em;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: center;
+  caret-color: transparent;
+  outline: none;
+  transition: background-color var(--spring-fast-effects), color var(--spring-fast-effects);
+}
+
+.t-edit input::selection { background: transparent; color: inherit; }
+
+.t-edit input:focus {
+  background: var(--mtrl-sys-color-primary-container);
+  color: var(--mtrl-sys-color-on-primary-container);
+}
+
+.t-edit .t-colon { color: var(--c-on-surface-variant); }
 
 #subline {
   min-height: 1.5em;
   margin-top: 12px;
-  font-size: clamp(14px, min(3.2cqw, 4cqh), 40px);
-  font-weight: 500;
+  padding-block: 0.12em;
+  font-size: clamp(16px, min(3.2cqw, 4cqh), 40px);
+  font-weight: 400;
   color: var(--c-on-surface-variant);
   text-align: center;
+  --c-above: var(--c-on-surface-variant);
 }
 
-#subline:empty { visibility: hidden; }
-#subline { --c-above: var(--c-on-surface-variant); }
+/* The time is held at the centre by the grid, so an empty line can collapse. */
+#subline:empty { display: none; }
+
+/* Hints are supporting text: body-medium at every size, full screen included. */
+#subline.hint {
+  font-size: 14px;
+  letter-spacing: 0.016em;
+}
 
 /* Colour on colour: over the fill, text takes the fill's on-colour. */
-body:not(.ps-active) #face.use-fill #time,
+body:not(.ps-active) #face.use-fill .t-wrap,
 body:not(.ps-active) #face.use-fill #subline {
   color: transparent;
   background-image: linear-gradient(to bottom, var(--c-above) var(--split), var(--c-on-fill) var(--split));
   -webkit-background-clip: text;
   background-clip: text;
-  transition: --split 1.05s linear, font-size var(--spring-default-spatial), transform var(--spring-fast-spatial);
 }
+
+body:not(.ps-active) #face.use-fill .t-wrap > * { color: inherit; }
 
 /* Analog face */
 #analog-slot {
@@ -373,27 +466,47 @@ body:not(.ps-active) #face.use-fill #subline {
 }
 
 #face.analog-on #time { display: none; }
-#face.analog-on #subline { margin-top: 20px; }
 
-.analog { display: block; width: 100%; height: 100%; overflow: visible; }
+.analog { display: block; width: 100%; height: 100%; overflow: visible; touch-action: none; transform-origin: 50% 50%; }
 .analog .a-dial { fill: var(--mtrl-sys-color-surface-container-high); }
 .analog .a-mark { fill: var(--mtrl-sys-color-outline-variant); }
+.analog .a-num {
+  fill: var(--c-on-surface-variant);
+  font: 500 13px var(--app-font);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.analog.numbers .a-mark { display: none; }
+.analog:not(.numbers) .a-num { display: none; }
 .analog .a-hand {
   stroke-linecap: round;
   transform-box: view-box;
   transform-origin: 50% 50%;
   transition: transform var(--spring-fast-spatial);
+  pointer-events: none;
 }
+.analog .a-hand.dragging { transition: none; }
+.analog .a-hand.springing { transition: transform var(--spring-bouncy); }
+.analog .a-grab {
+  stroke: transparent;
+  stroke-width: 22;
+  stroke-linecap: round;
+  pointer-events: stroke;
+  cursor: grab;
+}
+.analog .a-grab.dragging { cursor: grabbing; }
 .analog .a-hour { stroke: var(--c-primary); stroke-width: 10; }
-.analog .a-min { stroke: var(--c-digits); stroke-width: 6; }
+.analog .a-min { stroke: var(--c-on-surface); stroke-width: 6; }
 .analog .a-sec { stroke: var(--mtrl-sys-color-tertiary); stroke-width: 2.5; }
-.analog .a-hub { fill: var(--c-primary); }
+.analog .a-hub { fill: var(--c-primary); pointer-events: none; }
+:root[data-night] .analog .a-min { stroke: var(--c-on-surface-variant); }
 
 body.fs #analog-slot { width: min(78cqw, 72cqh); max-width: none; }
 body.pip #analog-slot { width: min(70cqw, 70cqh); }
 body.ps-active .analog .a-dial { fill: #000; }
 body.ps-active .analog .a-mark { fill: #222; }
-body.ps-active .analog .a-hand,
+body.ps-active .analog .a-num { fill: #3a3a3a; }
+body.ps-active .analog .a-hand:not(.a-grab),
 body.ps-active .analog .a-hub { stroke: #5c5c5c; fill: #5c5c5c; }
 body.ps-active #analog-slot { transform: scale(0.85); }
 
@@ -423,7 +536,6 @@ body.ps-active #analog-slot { transform: scale(0.85); }
 
 body.pip #presets,
 body.fs:not(.cv) #presets { display: none; }
-#subline.hint { font-size: 14px; letter-spacing: 0.01em; }
 
 #wave-slot {
   width: min(560px, 70cqw);
@@ -444,7 +556,8 @@ body.fs:not(.cv) #presets { display: none; }
   min-width: 64px;
   text-align: center;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 0.009em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -459,20 +572,21 @@ body.fs:not(.cv) #presets { display: none; }
   transition: border-radius var(--spring-fast-spatial), width var(--spring-fast-spatial), background-color var(--spring-default-effects);
 }
 
-/* Progress fill, rising from the bottom of the face. */
+/* Progress fill: a face-sized layer moved up with a transform. One linear animation
+   runs it to the end while the timer runs, so it moves smoothly by sub-pixels on the
+   compositor; pausing sets its exact position (main.js, syncFill). */
 #progress-fill {
   position: absolute;
-  inset: auto 0 0 0;
-  height: 0;
+  inset: 0;
   z-index: 0;
   background: var(--c-fill);
   border-radius: var(--shape-xl-inc) var(--shape-xl-inc) 0 0;
-  transition: height 1.05s linear, background-color var(--spring-slow-effects);
+  transform: translateY(100%);
+  will-change: transform;
+  transition: background-color var(--spring-slow-effects);
 }
 
 #face:not(.use-fill) #progress-fill { display: none; }
-#face.use-fill.running #time,
-#face.use-fill #time { position: relative; }
 
 /* --------------------------------------------------------------- chrome hiding */
 
@@ -487,10 +601,10 @@ body.fs:not(.cv) #sw-pendulum {
 
 body.fs:not(.cv)[data-pendulum-idle="true"] #sw-pendulum { opacity: 1; }
 body.fs:not(.cv) { cursor: none; }
-body.fs #time { font-size: clamp(64px, min(26cqw, 40cqh), 560px); }
-body.fs #time.long { font-size: clamp(56px, min(18cqw, 34cqh), 420px); }
-body.fs #subline { font-size: clamp(16px, min(2.6cqw, 4cqh), 48px); }
-body.fs[data-app-mode="clock"] #time { font-size: clamp(72px, min(28cqw, 46cqh), 640px); }
+body.fs #time { --t: min(26cqw, 40cqh); }
+body.fs #time.long { --t: min(18cqw, 34cqh); }
+body.fs #face[data-app-mode="clock"] #time { --t: min(28cqw, 46cqh); }
+body.fs #subline:not(.hint) { font-size: clamp(16px, min(2.6cqw, 4cqh), 48px); }
 
 /* Power save (OLED blackout): only a dim clock face stays. */
 body.ps-active,
@@ -504,7 +618,9 @@ body.ps-active #subline {
   opacity: 0 !important;
   pointer-events: none;
 }
-body.ps-active #time { color: #5c5c5c; transform: scale(0.85); }
+body.ps-active #time,
+body.ps-active #mini-clock { color: #5c5c5c; }
+body.ps-active #time .t-wrap { transform: scale(0.85); }
 body.ps-active #time .t-secs,
 body.ps-active #time .t-period { color: inherit; }
 body.ps-active { cursor: none; }
@@ -532,8 +648,8 @@ body.ps-active { cursor: none; }
 }
 
 .alarm-title {
-  font-size: clamp(22px, min(5cqw, 6cqh), 44px);
-  font-weight: 600;
+  font-size: clamp(24px, min(5cqw, 6cqh), 44px);
+  font-weight: 400;
   color: var(--c-on-surface);
 }
 
@@ -551,7 +667,7 @@ body.ps-active { cursor: none; }
   background: var(--c-surface);
   color: var(--c-on-surface-variant);
   font-size: 18px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 @media (max-width: 599.98px) {
@@ -560,26 +676,25 @@ body.ps-active { cursor: none; }
 
 html.pip, body.pip { height: 100%; }
 body.pip { display: flex; }
-body.pip #face {
-  border-radius: 0;
-  background: var(--c-surface);
-}
+body.pip #face { border-radius: 0; }
 body.pip #face-inner { padding: 12px; }
+body.pip #face-top { padding-bottom: 8px; }
+body.pip #mini-clock { margin-bottom: 6px; font-size: 14px; }
 body.pip #mode-chip-slot { margin-bottom: 8px; }
 body.pip #dur-row { display: none; }
-body.pip #sessions { margin-bottom: 10px; }
+body.pip #sessions { margin-bottom: 0; }
 body.pip #controls { margin-top: 12px; gap: 8px; }
 body.pip #subline { margin-top: 6px; }
 body.pip #wave-slot { margin-top: 10px; width: 80cqw; }
-body.pip #time { font-size: clamp(36px, min(24cqw, 32cqh), 400px); }
-body.pip #time.long { font-size: clamp(32px, min(17cqw, 28cqh), 300px); }
-body.pip[data-app-mode="clock"] #time,
-body.pip #face[data-app-mode="clock"] #time { font-size: clamp(40px, min(26cqw, 44cqh), 480px); }
+body.pip #time { --t: min(24cqw, 32cqh); }
+body.pip #time.long { --t: min(17cqw, 28cqh); }
+body.pip #face[data-app-mode="clock"] #time { --t: min(26cqw, 44cqh); }
+body.pip #today,
+body.pip .link-btn { display: none; }
+
 @container (max-height: 300px) {
   #mode-chip-slot, #sessions, #today { display: none; }
 }
-body.pip #today { display: none; }
-body.pip .link-btn { display: none; }
 
 /* ---------------------------------------------------------------- settings */
 
@@ -600,11 +715,12 @@ body.pip .link-btn { display: none; }
   padding: 8px 0 12px;
 }
 
+/* M3 type: section titles title-small, labels body-large, notes body-medium. */
 .settings__title {
   margin: 8px 0 4px;
   font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 500;
+  letter-spacing: 0.007em;
   color: var(--c-primary);
 }
 
@@ -621,14 +737,16 @@ body.pip .link-btn { display: none; }
 
 .settings__label {
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 400;
+  letter-spacing: 0.031em;
   color: var(--c-on-surface);
 }
 
 .settings__note {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
+  letter-spacing: 0.016em;
   color: var(--c-on-surface-variant);
 }
 
@@ -698,23 +816,13 @@ body.pip .link-btn { display: none; }
   margin: 0 auto;
 }
 
-@media not ((hover: hover) and (pointer: fine)) {
-  .keypad__hint { display: none; }
-}
-
-.keypad__hint {
-  font-size: 14px;
-  color: var(--c-on-surface-variant);
-  text-align: center;
-}
-
 .keypad__display {
   display: flex;
   align-items: baseline;
   justify-content: center;
   gap: 2px;
   font-size: 48px;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--c-on-surface);
 }
@@ -722,7 +830,7 @@ body.pip .link-btn { display: none; }
 .keypad__display small {
   margin-inline: 2px 10px;
   font-size: 0.4em;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--c-on-surface-variant);
 }
 
@@ -748,12 +856,6 @@ body.pip .link-btn { display: none; }
   gap: 8px;
 }
 
-@media (max-height: 560px) {
-  .keypad { gap: 8px; }
-  .keypad__display { font-size: 32px; }
-  .keypad__hint { display: none; }
-}
-
 /* ---------------------------------------------------------------- shortcuts */
 
 .shortcuts {
@@ -773,7 +875,7 @@ body.pip .link-btn { display: none; }
   border-radius: 8px;
   background: var(--mtrl-sys-color-secondary-container);
   color: var(--mtrl-sys-color-on-secondary-container);
-  font: 600 13px/1.4 var(--app-font);
+  font: 500 13px/1.4 var(--app-font);
   text-align: center;
 }
 
@@ -783,30 +885,49 @@ body.pip .link-btn { display: none; }
 
 /* ------------------------------------------------------------- short screens */
 
+/* Medium heights (most laptops): tighter spacing so the groups above and below the
+   time fit their halves and the time stays centred. */
+@media (max-height: 820px) {
+  #face-top { padding-bottom: 12px; }
+  #mode-chip-slot { margin-bottom: 12px; }
+  #presets { margin-top: 14px; }
+  #wave-slot { margin-top: 14px; }
+  #dur-row { margin-top: 14px; }
+  #controls { margin-top: 20px; }
+  #time { --t: min(23cqw, 27cqh); }
+  #time.long { --t: min(16cqw, 23cqh); }
+}
+
 @media (max-height: 560px) {
+  #mini-clock { margin-bottom: 6px; }
   #mode-chip-slot { margin-bottom: 6px; }
+  #face-top { padding-bottom: 8px; }
   #sessions { margin-bottom: 8px; }
+  #today { min-height: 0; }
   #subline { margin-top: 4px; min-height: 0; }
+  #presets { margin-top: 8px; }
   #dur-row { margin-top: 8px; }
   #controls { margin-top: 12px; }
   #face-inner { padding-block: 12px; }
-  #time { font-size: clamp(48px, min(20cqw, 26cqh), 420px); }
+  #time { --t: min(20cqw, 26cqh); }
+  .keypad { gap: 8px; }
+  .keypad__display { font-size: 32px; }
 }
 
 @media (max-height: 560px) and (max-width: 599.98px) {
   #face-inner { padding-top: 64px; }
 }
 
-@media (max-height: 560px) {
-  #presets { margin-top: 8px; }
-  #today { margin-bottom: 4px; }
-}
-
 @media (max-height: 440px) {
   #rail { padding-block: 8px; gap: 8px; }
-  #today { display: none; }
-  #time { font-size: clamp(44px, min(18cqw, 24cqh), 420px); }
-  #mode-chip-slot { display: none; }
+  #today, #mode-chip-slot { display: none; }
+  #time { --t: min(18cqw, 24cqh); }
   #dur-row { margin-top: 4px; }
   #controls { margin-top: 8px; }
+}
+
+@media (max-width: 599.98px) {
+  #time { --t: min(25cqw, 30cqh); }
+  #time.long { --t: min(18cqw, 26cqh); }
+  #face[data-app-mode="clock"] #time { --t: min(25cqw, 36cqh); }
 }

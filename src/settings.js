@@ -20,6 +20,11 @@ const DEFAULTS = {
   clockSeconds: false,
   clockDate: true,
   clockFace: 'digital', // 'digital' | 'analog'
+  analogNumbers: false,
+  tickSound: false, // ticking in Clock mode
+  tickVolume: 40, // 0..100
+  miniClock: 'off', // 'off' | 'time' | 'datetime': a small clock in the other modes
+  timeScale: 100, // digit size, percent
   showPendulum: true,
   showPendulumIdle: false,
   psEnabled: false,
@@ -60,6 +65,8 @@ const BOOL = new Set([
   'autoStart',
   'alarmFade',
   'nightLight',
+  'analogNumbers',
+  'tickSound',
 ]);
 
 /** Numeric keys and their allowed range. */
@@ -73,6 +80,8 @@ const NUM = {
   alarmVolume: [0, 100],
   nightFrom: [0, 23],
   nightTo: [0, 23],
+  tickVolume: [0, 100],
+  timeScale: [70, 130],
 };
 
 const JSON_KEYS = new Set(['recentTimers', 'stats']);
