@@ -91,7 +91,7 @@ The indicators in `indicators.js`:
   - the Fill or Wavy bar setting applies.
 - **Face layout:**
   - `#face-inner` is a three-row grid (`#face-top`, `#face-mid`, `#face-bottom`, rows `1fr auto 1fr`), so the time sits at the centre.
-  - Both groups keep `--face-gap` from the digits.
+  - Each group centres in its own row, so the room between a group and the digits is about the room between it and the face's edge (the user's request). `--face-gap` is only the least room on the digits' side.
   - `.t-move` is trimmed to the glyphs with negative margins (`--trim-top` / `--trim-bottom`, measured from the font by `measureTrim()`), so the gaps are what they look like.
   - Put new elements in the top or bottom group, never between them.
   - Don't give the first or last element of a group an outer margin (that is why `#dur-row` has `margin-bottom`, not `#controls` a `margin-top`).
@@ -105,6 +105,7 @@ The indicators in `indicators.js`:
   - Size is `--t` per context × `--time-scale` (Settings → Digit size). Weight springs 300 → 600 when running.
   - Tests read `#time .t-wrap` (plain time text) or `#time`'s `aria-label`, because `#time` also holds the in-place editor (`.t-edit`).
   - Call `digits.reset()` when the time jumps for a non-tick reason (mode switch, new time), so it doesn't roll.
+  - Each digit cell reaches `--roll-fade` (0.22em) beyond its glyph, through padding with an equal negative margin. The roll's mask fades only in that band, so the resting glyph is never faded and nothing pops when the mask comes off.
 - **Colour on colour:** every foreground uses the `on-*` role of the surface under it.
   - Tonal buttons on the face (reset, skip, ±) get `.over-fill` once the fill's edge passes their centre (`controlsOverFill()`, called from `splitOverFill()`, with one timer waiting for the next crossing). Their container then takes `--c-on-fill`, because a tonal container is about the fill's own tone (1.0–1.6:1).
 - **Breaks:**
@@ -147,12 +148,18 @@ The indicators in `indicators.js`:
   - All of them are re-synced by `syncSettingsUI()`.
 - **Settings motion:**
   - Rows that depend on another setting appear and disappear with `reveal()`.
-  - Settings that change the face (`TRANSITION_KEYS`) apply inside `document.startViewTransition()` where supported.
+  - `reveal()` uses the fast effects curve: 250 ms in, 175 ms out.
+  - Settings that recolour the page (`PAGE_KEYS`: colour, theme, typeface, night light) apply inside `document.startViewTransition()` where supported.
+  - Settings that change only the face (`FACE_KEYS`) **fade through** on `#face-inner` (`fadeThrough()`: out 90 ms, change, in 210 ms). A page-wide view transition, taken while the settings sheet is open in the top layer, flashed a shape for a frame.
+  - Hide a setting that does nothing in the current state (24-hour time with the analog face and no small clock; shortcuts on touch-only devices), in `syncSettingsUI()`.
+  - An alarm preview stops the previous one (`sound.stopPreview()`) and stops when Settings closes.
 - **Keypad:**
   - On Start, `flyDigits()` flies clones of the typed digits from the keypad display to the face digits on the slow spatial spring.
   - The face's own digits wait under them (`#time.flying`), and the colon fades in.
   - Keys are neutral tonal buttons (surface-container-highest).
 - **Time entry:** touch opens the keypad sheet; mouse, pen and keyboard edit the digits in place (`openTimeEntry()` decides by the last input type).
+  - When focus leaves the editor because of a press, it closes only after the release (`pointerHeld`). Closing shrinks the time and moves the chips, so closing on the press made a click on "Custom…" or a preset miss.
+  - Clicking the time or "Custom…" while editing keeps the editor open.
 - **Touch gestures:**
   - A horizontal swipe on `#face` changes mode (`swipeModes()`, through `trySwitchMode`, so it confirms when dirty).
   - It ignores swipes that start on `SWIPE_SKIP` (hands, presets, inputs, m3e buttons and chips), and swallows the click a swipe ends with.
@@ -165,6 +172,7 @@ The indicators in `indicators.js`:
 - **Analog face:**
   - The dial is `materialShapePath('cookie12Sided')`, with optional numerals; the hands turn by the shortest way.
   - Each hand has an invisible wide `.a-grab` line on top to drag it (pointer capture); on release it springs back to the time.
+  - The visible hands are **filled stadium paths** (`bar()` in `analog.js`), not stroked lines: thick strokes at an angle rasterised with stepped edges on Windows. The invisible `.a-grab` lines stay strokes.
   - **Hands turn through the SVG `transform` attribute with a JS spring, never a CSS transform/transition.** Chrome gives a CSS-transformed SVG element its own compositor layer, and where the GPU compositor skips layer-edge anti-aliasing (Windows) the hands' long sides come out jagged.
 - **Settings keys:**
   - v3.1 renamed the last v1.x keys: `showPendulum` → `swIndicatorOn`, `showPendulumIdle` → `swIndicatorIdle`, `psEnabled` → `powerSave`, `psMinutes` → `powerSaveMinutes`.
@@ -188,4 +196,4 @@ There is no test runner in the repo.
 
 Checks worth repeating after layout work, on a 412×839 phone:
 - the time's glyph centre is within 1px of the middle between the top bar and the nav bar;
-- the gap above the glyphs equals the gap below, in every mode.
+- each group is about as far from the glyphs as from the bar or face edge beyond it (measure from the glyphs: `.t-move`'s box reaches past them by the trim).

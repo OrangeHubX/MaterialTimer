@@ -188,8 +188,7 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
 }
 
 /* Three rows: whatever shows above and below, the time sits at the centre of the
-   space between the bars. The top group's bottom and the bottom group's top are the
-   same distance (--face-gap) from the digits' glyphs. */
+   space between the bars. The groups above and below centre in their own rows. */
 #face-inner {
   position: relative;
   z-index: 1;
@@ -209,8 +208,11 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   max-width: 100%;
 }
 
-#face-top { align-self: end; padding-bottom: var(--face-gap); gap: 12px; }
-#face-bottom { align-self: start; padding-top: var(--face-gap); gap: 20px; }
+/* Each group sits in the middle of its half, so the room between a group and the
+   digits is about the room between it and the face's edge. --face-gap is the least
+   room on the digits' side, when the halves are tight. */
+#face-top { align-self: center; padding-bottom: var(--face-gap); gap: 12px; }
+#face-bottom { align-self: center; padding-top: var(--face-gap); gap: 20px; }
 #face-mid { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 
 #face.switching #face-inner {
@@ -453,10 +455,19 @@ body.ps-active .t-over { display: none; }
 
 /* Rolling digits (digits.js). Each cell clips its glyph while it rolls; the old
    glyph is drawn by ::after, one cell above or below. */
-.t-layer .d { position: relative; display: inline-block; }
-.t-layer .d .g { display: inline-block; }
+/* The cell's box reaches --roll-fade beyond the glyph above and below (padding, with
+   an equal negative margin, so layout is unchanged). The mask fades only in that
+   margin: the resting glyph is never faded, so nothing pops when the mask goes. */
+.t-layer .d {
+  --roll-fade: 0.22em;
+  position: relative;
+  display: inline-block;
+  padding-block: var(--roll-fade);
+  margin-block: calc(-1 * var(--roll-fade));
+}
+.t-layer .d .g { position: relative; display: inline-block; }
 .t-layer .d.rolling {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--roll-fade), #000 calc(100% - var(--roll-fade)), transparent 100%);
 }
 .t-layer .d .g[data-prev]::after {
   content: attr(data-prev);
@@ -571,10 +582,7 @@ body:not(.ps-active) #face.use-fill #subline {
 }
 .analog.numbers .a-mark { display: none; }
 .analog:not(.numbers) .a-num { display: none; }
-.analog .a-hand {
-  stroke-linecap: round;
-  pointer-events: none;
-}
+.analog .a-hand { pointer-events: none; }
 .analog .a-grab {
   stroke: transparent;
   stroke-width: 22;
@@ -583,11 +591,12 @@ body:not(.ps-active) #face.use-fill #subline {
   cursor: grab;
 }
 .analog .a-grab.dragging { cursor: grabbing; }
-.analog .a-hour { stroke: var(--c-primary); stroke-width: 10; }
-.analog .a-min { stroke: var(--c-on-surface); stroke-width: 6; }
-.analog .a-sec { stroke: var(--md-sys-color-tertiary); stroke-width: 2.5; }
+/* The hands are filled paths (analog.js), sized there. */
+.analog .a-hour { fill: var(--c-primary); }
+.analog .a-min { fill: var(--c-on-surface); }
+.analog .a-sec { fill: var(--md-sys-color-tertiary); }
 .analog .a-hub { fill: var(--c-primary); pointer-events: none; }
-:root[data-night] .analog .a-min { stroke: var(--c-on-surface-variant); }
+:root[data-night] .analog .a-min { fill: var(--c-on-surface-variant); }
 
 body.fs #analog-slot { width: min(78cqw, 72cqh); max-width: none; }
 body.pip #analog-slot { width: min(70cqw, 70cqh); }
@@ -595,7 +604,7 @@ body.ps-active .analog .a-dial { fill: #000; }
 body.ps-active .analog .a-mark { fill: #222; }
 body.ps-active .analog .a-num { fill: #3a3a3a; }
 body.ps-active .analog .a-hand:not(.a-grab),
-body.ps-active .analog .a-hub { stroke: #5c5c5c; fill: #5c5c5c; }
+body.ps-active .analog .a-hub { fill: #5c5c5c; }
 body.ps-active #analog-slot { transform: scale(0.85); }
 
 /* Quick timers */

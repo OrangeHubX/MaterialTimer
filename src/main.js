@@ -34,8 +34,10 @@ const pipAllowed = () => !!pip.supported && !touchOnly.matches;
 // sheet for touch, typing in place for a mouse, pen or keyboard.
 let lastInput = 'mouse';
 // Listened for on the page and on the PiP window's document, where the face may be.
+let pointerHeld = false; // a press is down: what it lands on isn't known until release
 function trackInput(doc) {
-  doc.addEventListener('pointerdown', (e) => (lastInput = e.pointerType || 'mouse'), true);
+  doc.addEventListener('pointerdown', (e) => ((lastInput = e.pointerType || 'mouse'), (pointerHeld = true)), true);
+  ['pointerup', 'pointercancel'].forEach((ev) => doc.addEventListener(ev, () => (pointerHeld = false), true));
   doc.addEventListener('keydown', () => (lastInput = 'keyboard'), true);
 }
 trackInput(document);
@@ -1172,7 +1174,12 @@ FIELDS.forEach((input, i) => {
 editEl.addEventListener('focusout', (e) => {
   if (!timeEdit.open || editEl.contains(e.relatedTarget)) return;
   // Clicking elsewhere cancels; a moment's grace lets Enter or a field change land.
-  timerWindow().setTimeout(() => timeEdit.open && !editEl.contains(editEl.ownerDocument.activeElement) && closeTimeEdit(), 0);
+  const doc = editEl.ownerDocument;
+  const check = () => timerWindow().setTimeout(() => timeEdit.open && !editEl.contains(doc.activeElement) && closeTimeEdit(), 0);
+  // A press: wait for its click. Closing shrinks the time and moves the chips below,
+  // so closing on the press made a click on "Custom…" or a preset miss.
+  if (pointerHeld) doc.addEventListener('pointerup', check, { once: true, capture: true });
+  else check();
 });
 els.time.append(editEl);
 
@@ -1188,7 +1195,9 @@ function setField(i, value) {
 }
 
 function openTimeEdit() {
-  if (state.running || state.mode !== 'custom' || timeEdit.open) return;
+  if (state.running || state.mode !== 'custom') return;
+  if (timeEdit.open) return focusField(timeEdit.field); // already editing: stay, keep the field
+
   const d = state.customDur;
   setField(0, Math.floor(d / 3600));
   setField(1, Math.floor((d % 3600) / 60));
@@ -1261,8 +1270,9 @@ function openTimeEntry() {
 }
 
 els.time.addEventListener('click', (e) => {
-  if (state.mode !== 'custom' || state.running || timeEdit.open) return;
+  if (state.mode !== 'custom' || state.running) return;
   if (e.target.closest?.('.t-edit')) return;
+  if (timeEdit.open) return focusField(timeEdit.field);
   haptic('tap');
   openTimeEntry();
 });
@@ -1683,7 +1693,7 @@ choiceBlock(faceGroup, 'Style', 'clockFace', [
 const numbersRow = switchRow(faceGroup, 'Numbers on the dial', 'analogNumbers');
 
 const formatGroup = group('clock', 'Time and date');
-switchRow(formatGroup, '24-hour time', 'clock24');
+const clock24Row = switchRow(formatGroup, '24-hour time', 'clock24');
 switchRow(formatGroup, 'Seconds', 'clockSeconds');
 switchRow(formatGroup, 'Date', 'clockDate');
 
@@ -1767,6 +1777,9 @@ const sideBody = h('div', { class: 'side-sheet__body' });
 const settingsSide = h('dialog', { class: 'side-sheet', 'aria-labelledby': 'side-title' }, h('header', { class: 'side-sheet__header' }, h('h2', { id: 'side-title' }, 'Settings'), sideClose), sideBody);
 document.body.append(settingsSide);
 closesOnBack(settingsSheet, () => settingsSheet.hide());
+// An alarm preview stops with Settings.
+settingsSheet.addEventListener('closing', () => sound.stopPreview());
+settingsSide.addEventListener('close', () => sound.stopPreview());
 closesOnBack(settingsSide, () => closeSide(), { opened: 'mt-open', closed: 'close' });
 settingsSide.addEventListener('cancel', (e) => {
   e.preventDefault();
@@ -1813,6 +1826,10 @@ function syncSettingsUI() {
   swStyleItems.forEach((it) => show(it, settings.swIndicatorOn));
   show(swIdleRow, settings.swIndicatorOn);
   show(tickVolume.block, settings.tickSound);
+  // 24-hour time only changes digits: the digital face, or the small clock in the other modes.
+  show(clock24Row, settings.clockFace === 'digital' || settings.miniClock !== 'off');
+  // Shortcuts need a keyboard.
+  keysRow.hidden = touchOnly.matches;
   // The wavy bar is for wider windows; compact ones always use the fill.
   progressBlocks.forEach((g) => (g.hidden = isCompact()));
   clearRecents.disabled = !(settings.recentTimers || []).length;
@@ -1851,17 +1868,40 @@ sizeSlider.slider.addEventListener('pointerdown', (e) => {
   document.addEventListener('pointercancel', end, true);
 });
 
-// Changes that alter the face (colour, theme, font, clock face…) cross-fade and morph
-// with a view transition instead of snapping, where the browser has them.
-const TRANSITION_KEYS = new Set(['seed', 'theme', 'fontStyle', 'clockFace', 'analogNumbers', 'clock24', 'clockSeconds', 'clockDate', 'miniClock', 'swIndicator', 'swIndicatorOn', 'progressStyle', 'nightLight']);
+// Changes that recolour the whole page (colour, theme, night light, typeface) cross-fade
+// with a view transition, where the browser has one. Changes to the face alone fade
+// through on the face (out, change, in): a page-wide snapshot taken while the settings
+// sheet is open in the top layer flashed for a frame.
+const PAGE_KEYS = new Set(['seed', 'theme', 'fontStyle', 'nightLight']);
+const FACE_KEYS = new Set(['clockFace', 'analogNumbers', 'clock24', 'clockSeconds', 'clockDate', 'miniClock', 'swIndicator', 'swIndicatorOn', 'progressStyle']);
 let viewTransition = null;
+let fadePending = null; // changes waiting for the face to finish fading out
 function withTransition(key, fn) {
-  if (!TRANSITION_KEYS.has(key) || !document.startViewTransition || reducedMotion() || pip.window() || document.hidden) return fn();
+  const still = reducedMotion() || document.hidden;
+  if (FACE_KEYS.has(key) && !still) return fadeThrough(fn);
+  if (!PAGE_KEYS.has(key) || still || !document.startViewTransition || pip.window()) return fn();
   viewTransition?.skipTransition();
   viewTransition = document.startViewTransition(() => {
     fn();
   });
   viewTransition.finished.finally(() => (viewTransition = null));
+}
+
+/** M3 fade through: the face fades out quickly, changes, and fades back in. */
+function fadeThrough(fn) {
+  if (fadePending) return fadePending.push(fn);
+  fadePending = [fn];
+  const el = els.inner;
+  const out = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: SPRING.fastEffects.easing, fill: 'forwards' });
+  const swap = () => {
+    const fns = fadePending || [];
+    fadePending = null;
+    fns.forEach((f) => f());
+    out.cancel();
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 210, easing: SPRING.defaultEffects.easing });
+  };
+  out.onfinish = swap;
+  out.oncancel = () => fadePending && swap();
 }
 
 // ---------------------------------------------------------------------------
