@@ -1488,7 +1488,7 @@ function makeDialog({ title, content, actions, cls }) {
 // top-level destinations.
 // ---------------------------------------------------------------------------
 
-const insights = createInsights({ makeDialog });
+const insights = createInsights({ makeDialog, snack });
 els.stage.append(insights.element);
 closesOnBack(insights.element, () => closeInsights());
 
