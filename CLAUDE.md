@@ -146,7 +146,7 @@ The indicators in `indicators.js`:
   - The keypad uses `detents="fit"` (without detents it opens at about half height and scrolls); Settings uses `half full`.
   - While the Digit size slider is dragged by touch on a compact screen, the settings sheet gets `.peek`: the surface and scrim go transparent and only that slider stays, as a card, so the digits show behind it.
 - **Settings structure:**
-  - `m3e-tabs` with General first, then Clock, Focus, Timer and Stopwatch. `openSettings()` selects the current mode's tab.
+  - `m3e-tabs` with General first, then Clock, Focus, Timer, Stopwatch and Insights. `openSettings()` selects the current mode's tab (Insights' while Insights is open).
   - General is for what applies everywhere: appearance, night light, screen and touch, the app.
   - A mode's tab holds only that mode's options.
   - The alarm and the progress style serve both countdowns. They appear in the Focus and the Timer tab (`countdownGroups()`), bound to the same keys, marked "Also used by …".
@@ -184,7 +184,7 @@ The indicators in `indicators.js`:
   - Daily goals per filter (defaults all 60, Focus 45, Timer 15, Stopwatch 15 min; 0 = none), set in a dialog from the week card. The weekly goal is seven days of it.
   - Bars that hit the goal are primary; the others are secondary-container with a 2px secondary edge (the edge carries 3:1). The goal line and its label sit in a right-hand gutter. Bars grow on the default spatial spring.
   - Deleting an entry: with a mouse, a delete button takes the duration's place on hover or focus; on touch the row swipes sideways off the list over an error-container underlay (`swipeToDelete`, from where the swipe was recognised; 35% of the width or a fling), and the button stays for screen readers only. `hist.remove(ids)` takes the entry's time off its days (`parts`, each day's share, kept per entry since v3.3; older entries are split by their span in `partsOf()`), its intention and the Focus sessions it completed (`n`), and returns the entries for `hist.restore()` (Undo in the snackbar). A run still open that adds to the deleted entry starts over from now.
-  - Settings → General → App → Clear history (goals stay).
+  - Settings → Insights: "Ignore sessions shorter than" (`minEntrySecs`, Off/5/10/30/60 s, default 10; `hist.setMinSecs()`): a run that would start a new entry and is shorter is dropped, time and all (a short run that merges into the entry before it still counts). "Remove short entries" applies it to what is recorded (Undo). Clear history (goals stay) lives there too.
   - Five nav items fit a 360px bar only with `--m3e-nav-bar-vertical-item-width: 0px` (m3e's minimum is 112px).
 - **Several timers:**
   - Add timer (the `+` in the right-hand control slot, key `A`) opens the keypad titled "New timer", whose action is **Add** (`openKeypad({ add: true })`): nothing is made until then, and the new timer waits paused on its card while the face keeps its own timer. Up to `engine.MAX_TIMERS` (6).

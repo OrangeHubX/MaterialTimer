@@ -54,6 +54,7 @@ const DEFAULTS = {
   nightTo: 7,
   // Today's focus count: { date: 'YYYY-MM-DD', sessions, minutes }
   stats: null,
+  minEntrySecs: 10, // Insights: a run shorter than this (seconds) makes no entry; 0 keeps all
 };
 
 const BOOL = new Set([
@@ -86,6 +87,7 @@ const NUM = {
   nightTo: [0, 23],
   tickVolume: [0, 100],
   timeScale: [70, 130],
+  minEntrySecs: [0, 60],
 };
 
 const JSON_KEYS = new Set(['recentTimers', 'stats']);

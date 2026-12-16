@@ -2179,7 +2179,7 @@ let deferredInstall = null;
 // with only that mode's options. Settings opens on the current mode's tab. Inside a
 // tab, options are grouped into segmented lists (M3 Expressive lists: contained
 // items, 2px gaps, large outer and small inner corners).
-const SETTINGS_TABS = [{ id: 'general', label: 'General', icon: 'tune' }, ...MODES.map((m) => ({ id: m.id, label: m.label, icon: m.icon }))];
+const SETTINGS_TABS = [{ id: 'general', label: 'General', icon: 'tune' }, ...MODES.map((m) => ({ id: m.id, label: m.label, icon: m.icon })), { id: 'insights', label: 'Insights', icon: 'bar_chart' }];
 const settingsTabs = h('m3e-tabs', { variant: 'primary', stretch: true, 'disable-swipe': true, class: 'settings-tabs' });
 const tabEls = {};
 const panels = {};
@@ -2271,7 +2271,7 @@ function optionList(parent, label, key, options, onPick) {
   });
   const sync = () =>
     items.forEach((it) => {
-      const on = it.dataset.value === settings[key];
+      const on = it.dataset.value === String(settings[key]);
       it.setAttribute('aria-checked', String(on));
       it.tabIndex = on ? 0 : -1;
     });
@@ -2396,8 +2396,55 @@ const clearHistoryDialog = makeDialog({
     },
   ],
 });
-row(appGroup, 'Clear history', button('Clear', { variant: 'tonal', size: 'small', iconName: 'delete', onClick: () => clearHistoryDialog.show() }), 'Every day and session in Insights');
 panels.general.append(h('p', { class: 'settings__version' }, `Material Timer ${APP_VERSION} · Allo typeface by Josh Puckett (OFL) · Components by @m3e/web`));
+
+// ---- Insights ------------------------------------------------------------------
+
+// Short runs (a start and a quick stop) clutter Insights: a run shorter than this
+// makes no entry. "Remove short entries" applies it to what is already recorded.
+hist.setMinSecs(settings.minEntrySecs);
+onChange((key, v) => key === 'minEntrySecs' && hist.setMinSecs(v));
+const insGroup = group('insights', 'Ignore sessions shorter than');
+optionList(
+  insGroup,
+  'Ignore sessions shorter than',
+  'minEntrySecs',
+  [
+    { value: 0, text: 'Keep every session' },
+    { value: 5, text: '5 seconds' },
+    { value: 10, text: '10 seconds' },
+    { value: 30, text: '30 seconds' },
+    { value: 60, text: '1 minute' },
+  ],
+);
+const historyGroup = group('insights', 'History');
+const removeShortBtn = button('Remove', {
+  variant: 'tonal',
+  size: 'small',
+  iconName: 'delete',
+  onClick: () => {
+    const gone = hist.remove(hist.shortIds(settings.minEntrySecs));
+    haptic('confirm');
+    render();
+    syncShortRow();
+    if (!gone.length) return snack('No short entries');
+    snack(`Removed ${gone.length} short ${gone.length === 1 ? 'entry' : 'entries'}`, { action: 'Undo', onAction: () => (haptic('tap'), hist.restore(gone), render(), syncShortRow()) });
+  },
+});
+const removeShortRow = row(historyGroup, 'Remove short entries', removeShortBtn, ' ');
+function syncShortRow() {
+  const n = settings.minEntrySecs ? hist.shortIds(settings.minEntrySecs).length : 0;
+  removeShortBtn.disabled = !n;
+  removeShortRow.querySelector('.settings__note').textContent = !settings.minEntrySecs
+    ? 'Choose a length above first'
+    : n
+      ? `${n} recorded ${n === 1 ? 'entry is' : 'entries are'} shorter than ${settings.minEntrySecs < 60 ? `${settings.minEntrySecs} seconds` : '1 minute'}`
+      : `None shorter than ${settings.minEntrySecs < 60 ? `${settings.minEntrySecs} seconds` : '1 minute'}`;
+}
+onChange((key) => key === 'minEntrySecs' && syncShortRow());
+hist.onChange(syncShortRow);
+syncShortRow();
+row(historyGroup, 'Clear history', button('Clear', { variant: 'tonal', size: 'small', iconName: 'delete', onClick: () => clearHistoryDialog.show() }), 'Every day and session in Insights');
 
 // ---- Clock ---------------------------------------------------------------------
 
@@ -2562,7 +2609,7 @@ function syncSettingsUI() {
 
 /** Opens Settings on the tab for the mode in use. */
 function openSettings() {
-  const tab = tabEls[state.mode] || tabEls.general;
+  const tab = (insightsOn ? tabEls.insights : tabEls[state.mode]) || tabEls.general;
   if (!tab.selected) tab.selected = true;
   syncSettingsUI();
   if (isCompact()) {
