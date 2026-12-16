@@ -1127,7 +1127,7 @@ body.pip .link-btn { display: none; }
 }
 
 /* Snackbars sit above the navigation bar (M3), not over it. */
-m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); }
+m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); touch-action: pan-y; }
 
 /* ---------------------------------------------------------------- dialogs */
 
