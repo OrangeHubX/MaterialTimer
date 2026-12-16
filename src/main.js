@@ -799,9 +799,67 @@ const currentQuery = () =>
   });
 
 function snack(message, { action, onAction, duration = 4000 } = {}) {
-  if (action) M3eSnackbar.open(message, action, { duration, actionCallback: onAction });
-  else M3eSnackbar.open(message, { duration });
+  const close = finePointer.matches; // a close button where there is a mouse; touch swipes
+  if (action) M3eSnackbar.open(message, action, close, { duration, actionCallback: onAction, closeLabel: 'Dismiss' });
+  else M3eSnackbar.open(message, close, { duration, closeLabel: 'Dismiss' });
 }
+
+// A snackbar swipes away sideways on touch (as on Android): it follows the finger and
+// fades; past a third of its width, or with a fling, it slides off and closes,
+// otherwise it springs back. Its own transition is off while it is held.
+document.addEventListener('pointerdown', (e) => {
+  const sb = e.target.closest?.('m3e-snackbar');
+  if (!sb || e.pointerType === 'mouse' || e.button) return;
+  const g = { x: e.clientX, y: e.clientY, on: false, lx: e.clientX, t: e.timeStamp, v: 0 };
+  const move = (m) => {
+    if (m.pointerId !== e.pointerId) return;
+    const dx = m.clientX - g.x;
+    if (!g.on) {
+      if (Math.abs(m.clientY - g.y) > 10) return done();
+      if (Math.abs(dx) < 10) return;
+      g.on = true;
+      g.x = m.clientX;
+      sb.style.transition = 'none';
+    }
+    const d = m.clientX - g.x;
+    g.v = (m.clientX - g.lx) / Math.max(1, m.timeStamp - g.t);
+    g.lx = m.clientX;
+    g.t = m.timeStamp;
+    sb.style.translate = `${d}px 0`;
+    sb.style.opacity = String(Math.max(0, 1 - Math.abs(d) / sb.offsetWidth));
+  };
+  const up = (u) => {
+    if (u.pointerId !== e.pointerId) return;
+    done();
+    if (!g.on) return;
+    const d = u.clientX - g.x;
+    const w = sb.offsetWidth;
+    const from = { translate: sb.style.translate, opacity: sb.style.opacity };
+    if (u.type === 'pointerup' && (Math.abs(d) > w / 3 || (Math.abs(g.v) > 0.6 && Math.sign(g.v) === Math.sign(d)))) {
+      haptic('tap');
+      sb.animate([from, { translate: `${Math.sign(d || g.v) * w}px 0`, opacity: 0 }], { duration: 150, easing: 'linear', fill: 'forwards' }).finished.then(() => {
+        // m3e removes a closed snackbar on its transitionend: give it its transition back,
+        // and remove it here if that never comes (it is already out of sight).
+        sb.style.transition = '';
+        sb.open = false;
+        setTimeout(() => sb.isConnected && !sb.open && sb.remove(), 500);
+      });
+      return;
+    }
+    sb.style.translate = '';
+    sb.style.opacity = '';
+    sb.style.transition = '';
+    if (!reducedMotion()) sb.animate([from, { translate: '0 0', opacity: 1 }], SPRING.fastSpatial);
+  };
+  const done = () => {
+    document.removeEventListener('pointermove', move, true);
+    document.removeEventListener('pointerup', up, true);
+    document.removeEventListener('pointercancel', up, true);
+  };
+  document.addEventListener('pointermove', move, true);
+  document.addEventListener('pointerup', up, true);
+  document.addEventListener('pointercancel', up, true);
+});
 
 async function copyLink() {
   const link = linkFor(currentQuery());
