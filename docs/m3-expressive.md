@@ -190,7 +190,7 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
 - **Bottom sheet:**
   - container surface-container-low, top corners 28;
   - drag handle 32×4.
-  - The keypad uses `detents="fit"`; Settings uses `half full`.
+  - The keypad uses `detents="fit"`. Settings is no longer a sheet (see Settings, below).
 - **Navigation rail:**
   - on the leading edge, with 3–7 items, never hidden while collapsed;
   - one-word labels, never truncated or shrunk;
@@ -224,6 +224,13 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
 - **State layers:**
   - hover 8%, focus and press 10% (m3e: `--md-sys-state-*`);
   - under `@media (hover: none)` the hover layer is 0.
+
+## Settings: list-detail, not tabs (read on m3.material.io, December 2026)
+
+- **Tabs** (components/tabs/guidelines): tabs *may* sit in cards and sheets ("nested into components like cards and sheets"), so a sheet with tabs isn't wrong in itself. But: avoid more than four tabs ("at five or more tabs, the container becomes cramped"), and avoid swipeable items in a tabbed content area ("the user may mistakenly swipe the wrong component"). Settings had six tabs over pages of sliders, so both applied.
+- **Full-screen dialogs** (components/dialogs/guidelines) are for "a series of tasks to complete" that are then saved (an app bar with close and a confirm action). Settings apply at once, so the app uses the page pattern, not a full-screen dialog with Save.
+- **List-detail** (foundations/layout/canonical-layouts/list-detail): a list of items, each opening its detail; on compact windows "only one view is visible at a time, either list or detail". This is the app's Settings: a list of sections, each opening its page, with Back to the list. Phones show it full screen with a small top app bar (back, title-large title); from 600px it stays in the side sheet, single pane.
+- Page changes use the shared axis X transition (the incoming page slides in about 30px from the side it comes from and fades in).
 
 ## Navigation and back
 

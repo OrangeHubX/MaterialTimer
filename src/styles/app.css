@@ -1154,16 +1154,18 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); touch-act
    only that slider stays, as a card, so the digits behind it show at their new size.
    visibility (not opacity) hides the rest: it reaches into the tabs' shadow header,
    and the kept item turns itself visible again. */
-.settings-sheet.peek {
-  --m3e-bottom-sheet-container-color: transparent;
-  --m3e-bottom-sheet-scrim-opacity: 0%;
-  --m3e-bottom-sheet-modal-elevation: 0;
-  --m3e-bottom-sheet-handle-color: transparent;
-}
-.settings-sheet.peek .sheet-title,
-.settings-sheet.peek .settings { visibility: hidden; }
-.settings-sheet.peek .peek-keep {
-  visibility: visible;
+/* Digit size on a phone: while its slider is dragged, the page goes see-through and
+   everything but the slider's card fades out (opacity on the branches that don't hold
+   it, so nothing inside a component can stay visible), and the digits show behind. */
+/* (:is(.full, *) raises it over the full-screen page's background, which comes later) */
+.side-sheet.peek:is(.full, *) { background: transparent; transition: background-color var(--spring-fast-effects); }
+.side-sheet.peek::backdrop { background: transparent; }
+.side-sheet :is(.side-sheet__header, .settings__page > *, .settings__section > *, .settings__group > *) { transition: opacity var(--spring-fast-effects); }
+.side-sheet.peek .side-sheet__header,
+.side-sheet.peek .settings__page > :not(:has(.peek-keep)),
+.side-sheet.peek .settings__section:has(.peek-keep) > :not(:has(.peek-keep)),
+.side-sheet.peek .settings__group:has(.peek-keep) > :not(.peek-keep) { opacity: 0; }
+.side-sheet.peek .peek-keep {
   border-radius: var(--shape-xl);
   background: var(--md-sys-color-surface-container-high);
   box-shadow: 0 2px 6px 2px rgb(0 0 0 / 0.15), 0 1px 2px rgb(0 0 0 / 0.3);
@@ -1198,31 +1200,76 @@ m3e-snackbar { --m3e-snackbar-margin: calc(16px + var(--bottom-room)); touch-act
 @keyframes side-out { to { transform: translateX(var(--side-from, 100%)); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
-/* M3 side sheet: headline title-large, 24px start padding, close button at the end. */
+/* M3 side sheet: headline title-large, 24px start padding, close button at the end;
+   a back button before the title while a section is open. */
 .side-sheet__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 4px;
   padding: 16px 12px 4px 24px;
 }
-.side-sheet__header h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; }
+.side-sheet__header h2 { flex: 1; min-width: 0; margin: 0; font-size: 22px; line-height: 28px; font-weight: 400; }
+.side-sheet:not(.on-page):not(.full) .side-sheet__header > m3e-icon-button:first-child { display: none; }
+.side-sheet.on-page:not(.full) .side-sheet__header { padding-inline-start: 12px; }
+
+/* Phones: Settings is a full-screen page with an M3 small top app bar (64px: back,
+   then the title in title-large; no close, Back leaves). It comes up and fades in,
+   and leaves quickly (emphasized accelerate). */
+.side-sheet.full {
+  inset: 0;
+  width: 100%;
+  border-radius: 0;
+  background: var(--md-sys-color-surface);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+.side-sheet.full[open] { animation: page-in var(--spring-default-spatial) both; }
+.side-sheet.full.closing { animation: page-out 200ms cubic-bezier(0.3, 0, 0.8, 0.15) both; }
+.side-sheet.full::backdrop { background: transparent; }
+@keyframes page-in { from { transform: translateY(8%); opacity: 0; } }
+@keyframes page-out { to { transform: translateY(8%); opacity: 0; } }
+.side-sheet.full .side-sheet__header { min-height: 64px; box-sizing: border-box; padding: 8px 4px 8px 4px; gap: 4px; }
+.side-sheet.full .side-sheet__header > m3e-icon-button:last-child { display: none; }
+.side-sheet.full .side-sheet__body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .side-sheet__body { flex: 1; overflow-y: auto; padding: 0 16px 24px; overscroll-behavior: contain; scrollbar-width: thin; }
 
 /* ---------------------------------------------------------------- settings */
 
 .settings { display: flex; flex-direction: column; padding-bottom: 24px; user-select: none; }
 
-/* Tabs: General, then one per mode. The header stays at the top while a tab scrolls. */
-.settings-tabs {
-  --m3e-tab-padding-start: 4px;
-  --m3e-tab-padding-end: 4px;
-  --m3e-tab-icon-size: 24px;
+/* The list of sections, then one page per section (main.js showSettingsPage). */
+.settings__page { display: flex; flex-direction: column; padding-top: 8px; }
+.settings__page[hidden] { display: none; }
+.settings__home { margin-top: 4px; }
+/* A section: a list item with a leading icon in a tonal circle, the name and what it
+   holds, and a chevron (it opens a page). */
+.settings__link {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 12px 16px;
+  cursor: pointer;
+  position: relative;
 }
-/* Five tabs on the narrowest phones: a step under title-small, never truncated. */
-@media (max-width: 380px) { .settings-tabs { --m3e-tab-font-size: 13px; } }
-.settings-sheet .settings-tabs { margin-inline: -8px; }
-
-.settings__panel { display: flex; flex-direction: column; padding-top: 8px; }
+.settings__link > .settings__label { flex: 1; min-width: 0; }
+.settings__link > .app-icon { flex: none; width: 24px; height: 24px; color: var(--c-on-surface-variant); }
+.settings__link-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+.settings__link-icon .app-icon { width: 24px; height: 24px; }
+.settings__link:hover { background: color-mix(in srgb, var(--c-on-surface) 8%, var(--md-sys-color-surface-bright)); }
+.settings__link:active { background: color-mix(in srgb, var(--c-on-surface) 10%, var(--md-sys-color-surface-bright)); }
+.settings__link:focus-visible { outline: 3px solid var(--md-sys-color-secondary); outline-offset: -3px; }
 
 .settings__section { display: flex; flex-direction: column; padding-top: 12px; }
 

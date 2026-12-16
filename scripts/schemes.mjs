@@ -32,6 +32,8 @@ export const PAIRS = [
   ['primary', 'surface', 3, 'digits (display size)'],
   ['primary', 'surface-container', 3, 'digits on the page (display size)'],
   ['primary', 'surface-container-low', 4.5, 'settings section titles'],
+  ['primary', 'surface', 4.5, 'settings section titles on the full-screen page'],
+  ['on-error-container', 'error-container', 3, 'Insights: the bin under a swiped entry'],
   ['on-primary', 'primary', 4.5, 'filled buttons'],
   ['on-secondary-container', 'secondary-container', 4.5, 'tonal buttons'],
   ['on-primary-container', 'primary-container', 4.5, 'digits over the focus fill'],
