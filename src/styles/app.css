@@ -1672,12 +1672,54 @@ body.fs #insights { inset: 0; border-radius: 0; }
 .ins-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .ins-log:empty { display: none; }
 .ins-log__item {
+  position: relative;
+  border-radius: 4px;
+  overflow: hidden;
+}
+/* The row is the part that moves; under it, while it is swiped, the error-container
+   underlay with a bin on each side (Insights: deleting entries). */
+.ins-log__row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
+  min-height: 44px;
   padding: 10px 16px;
-  border-radius: 4px;
+  border-radius: inherit;
   background: var(--md-sys-color-surface-bright);
+  touch-action: pan-y;
+}
+.ins-log__bin {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 24px;
+  border-radius: inherit;
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+.ins-log__item.swiping .ins-log__bin { display: flex; }
+.ins-log__bin .app-icon { width: 24px; height: 24px; transition: scale var(--spring-fast-spatial); }
+.ins-log__item.armed .ins-log__bin .app-icon { scale: 1.25; }
+/* With a mouse, the delete button takes the duration's place on the row's hover or
+   keyboard focus, so the row's layout never changes. On a touch screen it is
+   visually hidden (swipe instead) but stays for screen readers. */
+.ins-log__dur { transition: opacity var(--spring-fast-effects); }
+.ins-log__del {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  opacity: 0;
+  transition: opacity var(--spring-fast-effects);
+}
+.ins-log__row:is(:hover, :focus-within) .ins-log__del { opacity: 1; }
+.ins-log__row:is(:hover, :focus-within) .ins-log__dur { opacity: 0; }
+@media (hover: none) {
+  .ins-log__del { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ins-log__row .ins-log__dur { opacity: 1; }
 }
 .ins-log__item:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
 .ins-log__item:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }

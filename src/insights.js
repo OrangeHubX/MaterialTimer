@@ -56,7 +56,7 @@ const addDays = (d, n) => {
   return x;
 };
 
-export function createInsights({ makeDialog }) {
+export function createInsights({ makeDialog, snack }) {
   let filter = 'all';
   let week = 0; // 0: the 7 days ending today; 1: the 7 before that; …
   let logOpen = false;
@@ -318,18 +318,89 @@ export function createInsights({ makeDialog }) {
       ...shown.map((e) => {
         const title = e.kind === 'focus' ? (e.label ? `Focus · ${e.label}` : 'Focus') : e.kind === 'timer' ? e.label || 'Timer' : 'Stopwatch';
         const s = new Date(e.start);
-        return h(
-          'li',
-          { class: 'ins-log__item' },
+        const del = iconButton('delete', `Delete ${title}, ${dur(e.secs)}`, { size: 'small', class: 'ins-log__del' });
+        const row = h(
+          'div',
+          { class: 'ins-log__row' },
           h('span', { class: `ins-log__icon ins-log__icon--${e.kind}` }, iconEl(KIND_ICON[e.kind])),
           h('span', { class: 'ins-log__text' }, h('span', { class: 'ins-log__title' }, title), h('span', { class: 'ins-log__when' }, `${wdFmt.format(s)} ${dayFmt.format(s)} · ${timeFmt.format(s)} – ${timeFmt.format(new Date(e.end))}`)),
           h('span', { class: 'ins-log__dur' }, dur(e.secs)),
+          del,
         );
+        const li = h('li', { class: 'ins-log__item' }, h('span', { class: 'ins-log__bin', 'aria-hidden': 'true' }, iconEl('delete'), iconEl('delete')), row);
+        del.addEventListener('click', () => deleteRow(li, e.id));
+        swipeToDelete(li, row, e.id);
+        return li;
       }),
     );
     logEmpty.hidden = entries.length > 0;
     logMore.hidden = entries.length <= LOG_SHOWN;
     logMore.textContent = logOpen ? 'Show fewer' : `Show all ${entries.length}`;
+  }
+
+  // ---- deleting entries
+  // With a mouse, a delete button shows on the row's hover or focus; on touch, a row
+  // swipes sideways off the list (M3 list swipe-to-dismiss) over an error-container
+  // underlay with a bin. The time comes off its days at once; Undo puts it back.
+  function deleteRow(li, id) {
+    haptic('confirm');
+    const done = () => {
+      const gone = hist.remove([id]);
+      if (gone.length) snack('Entry deleted', { action: 'Undo', onAction: () => (haptic('tap'), hist.restore(gone)) });
+    };
+    if (reducedMotion()) return done();
+    const hgt = li.offsetHeight;
+    li.style.overflow = 'hidden';
+    li.animate([{ height: `${hgt}px`, opacity: 1 }, { height: '0px', opacity: 0, marginTop: '-2px' }], { ...SPRING.fastSpatial, fill: 'forwards' }).finished.then(done, done);
+  }
+
+  function swipeToDelete(li, row, id) {
+    let g = null;
+    row.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || e.button) return;
+      g = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, t: e.timeStamp, lx: e.clientX, v: 0 };
+    });
+    row.addEventListener('pointermove', (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const dx = e.clientX - g.x;
+      if (!g.on) {
+        if (Math.abs(e.clientY - g.y) > 10) return (g = null); // the page scrolls
+        if (Math.abs(dx) < 10) return;
+        g.on = true;
+        g.x = e.clientX; // follow from here, not from the touch (no jump by the slop)
+        row.setPointerCapture?.(e.pointerId);
+        li.classList.add('swiping');
+      }
+      const d = e.clientX - g.x;
+      const dt = Math.max(1, e.timeStamp - g.t);
+      g.v = (e.clientX - g.lx) / dt;
+      g.t = e.timeStamp;
+      g.lx = e.clientX;
+      row.style.transform = `translateX(${d}px)`;
+      li.classList.toggle('armed', Math.abs(d) > row.offsetWidth * 0.35);
+    });
+    const end = (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const on = g.on;
+      const d = e.clientX - g.x;
+      const v = g.v;
+      g = null;
+      if (!on) return;
+      e.preventDefault();
+      const w = row.offsetWidth;
+      const go = e.type === 'pointerup' && (Math.abs(d) > w * 0.35 || (Math.abs(v) > 0.6 && Math.sign(v) === Math.sign(d)));
+      const from = row.style.transform;
+      if (go) {
+        const out = row.animate([{ transform: from }, { transform: `translateX(${Math.sign(d || v) * w}px)` }], { duration: 160, easing: 'linear', fill: 'forwards' });
+        out.finished.then(() => deleteRow(li, id));
+        return;
+      }
+      li.classList.remove('swiping', 'armed');
+      row.style.transform = '';
+      if (!reducedMotion()) row.animate([{ transform: from }, { transform: 'none' }], SPRING.fastSpatial);
+    };
+    row.addEventListener('pointerup', end);
+    row.addEventListener('pointercancel', end);
   }
 
   // Live while shown: new history, and the open run, every 20 s.
