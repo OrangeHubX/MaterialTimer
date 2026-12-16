@@ -21,6 +21,5 @@ import '@m3e/web/nav-rail';
 import '@m3e/web/progress-indicator';
 import '@m3e/web/loading-indicator';
 import '@m3e/web/form-field';
-import '@m3e/web/tabs';
 import '@m3e/web/menu';
 import '@m3e/web/divider';

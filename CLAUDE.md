@@ -87,7 +87,7 @@ The indicators in `indicators.js`:
 - **Compact window (< 600px):**
   - The modes are an `m3e-nav-bar` at the bottom (`#bottom-nav`), and the top bar holds only the actions. The bar has at least 12px at each side (more for safe areas), so the end items and their pills keep off the screen's edges.
   - Only the selected item shows its label (`navLabelsOnActive()`, a `<style data-mt>` in each item's shadow root). The others are icons, dropped 12px so they sit on the bar's middle (m3e's column: 32px icon, 4px gap, empty collapsible, 4px gap, 16px label). On selection the icon and pill rise on the default spatial spring and the label fades and scales in. Re-check the 12px after an m3e upgrade.
-  - Settings and the keypad are bottom sheets.
+  - Settings is a full-screen page (`.side-sheet.full`: an M3 small top app bar with back and the title; no close, Back leaves); the keypad is a bottom sheet.
   - Progress is **always the full-screen fill**.
   - A `ResizeObserver` measures the top bar and the nav bar into `--top-room` / `--bottom-room` on `:root`. `#face-inner` pads by them, so the time is centred in the space between the bars; the snackbar sits above the nav with them.
 - **≥ 600px:**
@@ -140,17 +140,17 @@ The indicators in `indicators.js`:
   - Dialogs are centred modals on every screen size.
   - Except a dialog with a text field (`cls: 'field-dialog'`) on a phone: it opens 56px from the top, through a `<style data-mt>` in its shadow root, so the keyboard coming up doesn't move it.
   - `textField(label, max, hint)`: the field has `margin-top: 8px` (its floating label sits above it, and the dialog's content scrolls, which clipped the label). Without a hint, `hide-subscript="always"`: m3e's `auto` kept an empty 20px line under the field.
-- **Back:** `closesOnBack(el, close)` gives each open sheet or dialog a history entry, so Back (Android's gesture, the browser button) closes it instead of leaving the app. Closing it any other way pops the entry. `makeDialog()` registers its dialogs; the keypad and both settings containers are registered too.
+- **Back:** `closesOnBack(el, close)` gives each open sheet or dialog a history entry, so Back (Android's gesture, the browser button) closes it instead of leaving the app. Closing it any other way pops the entry. `makeDialog()` registers its dialogs; the keypad and Settings are registered too, and an open settings section is a level of its own (`pageLevel`), so Back goes to the section list first. Close Settings through `closeSide()` (or `leavePage()` before `.close()`), so the section's entry goes too.
 - **Sheets:**
   - m3e's bottom sheet handles drag-to-dismiss.
-  - The keypad uses `detents="fit"` (without detents it opens at about half height and scrolls); Settings uses `half full`.
-  - While the Digit size slider is dragged by touch on a compact screen, the settings sheet gets `.peek`: the surface and scrim go transparent and only that slider stays, as a card, so the digits show behind it.
+  - The keypad uses `detents="fit"` (without detents it opens at about half height and scrolls).
+  - While the Digit size slider is dragged by touch on a compact screen, Settings gets `.peek`: the page goes transparent and every branch that doesn't hold the slider fades to opacity 0 (`:has(.peek-keep)`), so only its card stays and the digits show behind it. (v3.2 hid the rest with `visibility`, which m3e parts inside could override.)
 - **Settings structure:**
-  - `m3e-tabs` with General first, then Clock, Focus, Timer, Stopwatch and Insights. `openSettings()` selects the current mode's tab (Insights' while Insights is open).
+  - No tabs (six were more than M3's four, and tabs over sliders invite swiping the wrong thing). M3's list-detail pattern in a single pane: one native `<dialog>` (`settingsSide`), full screen on phones (`.full`) and a side sheet from 600px, holds the list of sections (`SETTINGS_PAGES`: General, Clock, Focus, Timer, Stopwatch, Insights; each a list item with an icon, what it holds and a chevron) and one page per section (`panels[id]`). `showSettingsPage(id)` changes page on M3's shared axis X (30px and a fade, 300ms emphasized decelerate) and sets the title; the header's back arrow steps back (on phones, from the list it closes). `openSettings()` opens on the current mode's page (Insights' while Insights is open), with the list under it for Back. The version line sits under the list.
   - General is for what applies everywhere: appearance, night light, screen and touch, the app.
-  - A mode's tab holds only that mode's options.
-  - The alarm and the progress style serve both countdowns. They appear in the Focus and the Timer tab (`countdownGroups()`), bound to the same keys, marked "Also used by …".
-  - Each tab is made of `group(panel, title, note)` segmented lists. The item builders are:
+  - A mode's page holds only that mode's options.
+  - The alarm and the progress style serve both countdowns. They appear on the Focus and the Timer page (`countdownGroups()`), bound to the same keys, marked "Also used by …".
+  - Each page is made of `group(panel, title, note)` segmented lists. The item builders are:
     - `switchRow`: a boolean setting;
     - `choiceBlock`: 2–3 options, as a connected group on one line;
     - `optionList`: 4 or more options, as single-select list items;

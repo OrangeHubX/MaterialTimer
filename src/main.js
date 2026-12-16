@@ -2233,24 +2233,36 @@ function openIntention() {
 
 let deferredInstall = null;
 
-// Settings are in tabs: General (what applies everywhere) first, then one tab per mode
-// with only that mode's options. Settings opens on the current mode's tab. Inside a
-// tab, options are grouped into segmented lists (M3 Expressive lists: contained
-// items, 2px gaps, large outer and small inner corners).
-const SETTINGS_TABS = [{ id: 'general', label: 'General', icon: 'tune' }, ...MODES.map((m) => ({ id: m.id, label: m.label, icon: m.icon })), { id: 'insights', label: 'Insights', icon: 'bar_chart' }];
-const settingsTabs = h('m3e-tabs', { variant: 'primary', stretch: true, 'disable-swipe': true, class: 'settings-tabs' });
-const tabEls = {};
+// Settings follow M3's list-detail pattern in a single pane: a list of sections
+// (General, what applies everywhere; one per mode; Insights), each opening its own
+// page; Back steps back a level. (Six tabs were more than M3's four, and tabs over
+// sliders invite swiping the wrong thing.) Inside a page, options are grouped into
+// segmented lists (M3 Expressive lists: contained items, 2px gaps, large outer and
+// small inner corners).
+const SETTINGS_PAGES = [
+  { id: 'general', label: 'General', icon: 'tune', note: 'Appearance, night light, screen and touch' },
+  ...MODES.map((m) => ({ id: m.id, label: m.label, icon: m.icon, note: { clock: 'Face, time and date, ticking', pomodoro: 'Lengths, between phases, alarm', custom: 'Quick timers, alarm', stopwatch: 'Indicator' }[m.id] })),
+  { id: 'insights', label: 'Insights', icon: 'bar_chart', note: 'Short sessions, history' },
+];
 const panels = {};
-for (const t of SETTINGS_TABS) {
-  tabEls[t.id] = h('m3e-tab', { for: `settings-${t.id}`, 'data-tab': t.id }, iconEl(t.icon, 'icon'), t.label);
-  settingsTabs.append(tabEls[t.id]);
+const pageLinks = {};
+const settingsHome = h('div', { class: 'settings__home settings__group', role: 'list', 'aria-label': 'Settings sections' });
+for (const p of SETTINGS_PAGES) {
+  panels[p.id] = h('section', { class: 'settings__page', 'data-page': p.id, 'aria-label': p.label, hidden: true });
+  const link = h(
+    'button',
+    { type: 'button', class: 'settings__item settings__link', role: 'listitem' },
+    h('span', { class: 'settings__link-icon' }, iconEl(p.icon)),
+    labelText(p.label, p.note),
+    iconEl('chevron_right'),
+  );
+  link.addEventListener('click', () => (haptic('tap'), showSettingsPage(p.id)));
+  pageLinks[p.id] = link;
+  settingsHome.append(link);
 }
-for (const t of SETTINGS_TABS) {
-  panels[t.id] = h('m3e-tab-panel', { id: `settings-${t.id}`, class: 'settings__panel' });
-  settingsTabs.append(panels[t.id]);
-}
-settingsTabs.addEventListener('change', () => haptic('tap'));
-const settingsEl = h('div', { class: 'settings' }, settingsTabs);
+const settingsVersion = h('p', { class: 'settings__version' }, `Material Timer ${APP_VERSION} · Allo typeface by Josh Puckett (OFL) · Components by @m3e/web`);
+const settingsHomeWrap = h('div', { class: 'settings__page settings__page--home', 'data-page': 'home' }, settingsHome, settingsVersion);
+const settingsEl = h('div', { class: 'settings' }, settingsHomeWrap, ...Object.values(panels));
 
 /** A titled group of settings in a tab: a segmented list. `note` explains a shared group. */
 function group(panel, title, note) {
@@ -2454,7 +2466,6 @@ const clearHistoryDialog = makeDialog({
     },
   ],
 });
-panels.general.append(h('p', { class: 'settings__version' }, `Material Timer ${APP_VERSION} · Allo typeface by Josh Puckett (OFL) · Components by @m3e/web`));
 
 // ---- Insights ------------------------------------------------------------------
 
@@ -2588,18 +2599,17 @@ const swStyleItems = optionList(swGroup, 'Indicator style', 'swIndicator', [
 ]);
 const swIdleRow = switchRow(swGroup, 'Keep it in full screen', 'swIndicatorIdle', 'Stays when the controls fade away');
 
-// Compact: an M3 bottom sheet, dragged by its handle or swiped down to close.
-const settingsSheet = h('m3e-bottom-sheet', { modal: true, handle: true, hideable: true, detents: 'half full', detent: 1, class: 'app-sheet settings-sheet', 'handle-label': 'Drag to resize or close' }, h('h2', { slot: 'header', class: 'sheet-title' }, 'Settings'));
-document.body.append(settingsSheet);
-
-// ≥600px: a modal side sheet on the leading edge, next to the rail's Settings button.
+// One container: a native modal <dialog>. On phones a full-screen page (an M3 top
+// app bar: back and the title); from 600px a side sheet on the trailing edge (title
+// and close; back while a section is open). m3e has no side sheet or full-screen
+// dialog to use instead.
+const sideBack = iconButton('arrow_back', 'Back', { onClick: () => (haptic('tap'), settingsBack()) });
 const sideClose = iconButton('close', 'Close settings', { onClick: () => (haptic('tap'), closeSide()) });
-const sideBody = h('div', { class: 'side-sheet__body' });
-const settingsSide = h('dialog', { class: 'side-sheet', 'aria-labelledby': 'side-title' }, h('header', { class: 'side-sheet__header' }, h('h2', { id: 'side-title' }, 'Settings'), sideClose), sideBody);
+const sideTitle = h('h2', { id: 'side-title' }, 'Settings');
+const sideBody = h('div', { class: 'side-sheet__body' }, settingsEl);
+const settingsSide = h('dialog', { class: 'side-sheet', 'aria-labelledby': 'side-title' }, h('header', { class: 'side-sheet__header' }, sideBack, sideTitle, sideClose), sideBody);
 document.body.append(settingsSide);
-closesOnBack(settingsSheet, () => settingsSheet.hide());
 // An alarm preview stops with Settings.
-settingsSheet.addEventListener('closing', () => sound.stopPreview());
 settingsSide.addEventListener('close', () => sound.stopPreview());
 closesOnBack(settingsSide, () => closeSide(), { opened: 'mt-open', closed: 'close' });
 settingsSide.addEventListener('cancel', (e) => {
@@ -2614,6 +2624,7 @@ settingsSide.addEventListener('click', (e) => {
 });
 function closeSide() {
   if (!settingsSide.open || settingsSide.classList.contains('closing')) return;
+  leavePage(); // its Back entry goes first
   if (reducedMotion()) return settingsSide.close();
   settingsSide.classList.add('closing');
   settingsSide.addEventListener(
@@ -2625,7 +2636,43 @@ function closeSide() {
     { once: true },
   );
 }
-const settingsOpen = () => !!settingsSheet.open || settingsSide.open;
+const settingsOpen = () => settingsSide.open;
+
+// Pages. A section page is a Back level of its own (pageLevel), so Back returns to
+// the list; the list's Back closes Settings. Pages change on M3's shared axis X: the
+// old one slides a little toward the side it leaves and fades, the new one comes in
+// from the other side.
+let settingsPage = 'home';
+const pageLevel = document.createElement('span');
+closesOnBack(pageLevel, () => showSettingsPage('home', { fromBack: true }), { opened: 'mt-open', closed: 'mt-close' });
+function leavePage() {
+  if (settingsPage !== 'home') pageLevel.dispatchEvent(new Event('mt-close'));
+}
+function settingsBack() {
+  if (settingsPage === 'home') closeSide();
+  else showSettingsPage('home');
+}
+function showSettingsPage(id, { fromBack = false, instant = false } = {}) {
+  if (id === settingsPage) return;
+  const from = settingsPage === 'home' ? settingsHomeWrap : panels[settingsPage];
+  const to = id === 'home' ? settingsHomeWrap : panels[id];
+  const forward = id !== 'home';
+  if (forward && settingsPage === 'home') pageLevel.dispatchEvent(new Event('mt-open'));
+  else if (!forward && !fromBack) pageLevel.dispatchEvent(new Event('mt-close'));
+  const back = settingsPage; // the section we return from, to focus its link
+  settingsPage = id;
+  sideTitle.textContent = forward ? SETTINGS_PAGES.find((p) => p.id === id).label : 'Settings';
+  settingsSide.classList.toggle('on-page', forward);
+  from.hidden = true;
+  to.hidden = false;
+  sideBody.scrollTop = 0;
+  if (!instant && !reducedMotion()) {
+    const dx = forward ? 30 : -30;
+    to.animate([{ transform: `translateX(${dx}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+  }
+  // Focus returns to the section left; its ring shows only after keyboard use.
+  if (!forward && pageLinks[back]) pageLinks[back].focus({ preventScroll: true, focusVisible: lastInput === 'keyboard' });
+}
 
 let settingsUiReady = false;
 function syncSettingsUI() {
@@ -2665,29 +2712,26 @@ function syncSettingsUI() {
   settingsUiReady = true;
 }
 
-/** Opens Settings on the tab for the mode in use. */
+/** Opens Settings on the page for the mode in use (Insights' while it is open). */
 function openSettings() {
-  const tab = (insightsOn ? tabEls.insights : tabEls[state.mode]) || tabEls.general;
-  if (!tab.selected) tab.selected = true;
+  if (settingsSide.open) return;
   syncSettingsUI();
-  if (isCompact()) {
-    settingsSheet.append(settingsEl);
-    settingsSheet.show();
-  } else {
-    sideBody.append(settingsEl);
-    settingsSide.showModal();
-    settingsSide.dispatchEvent(new Event('mt-open'));
-  }
+  settingsSide.classList.toggle('full', isCompact());
+  showSettingsPage('home', { instant: true });
+  settingsSide.showModal();
+  settingsSide.dispatchEvent(new Event('mt-open'));
+  // Straight to the page for what is on screen; Back goes to the list.
+  showSettingsPage(insightsOn ? 'insights' : state.mode, { instant: true });
 }
 
-// Digit size, on a phone: while the slider is being dragged the sheet fades away
-// (all but the slider), so the digits behind it can be seen at their new size.
+// Digit size, on a phone: while the slider is being dragged the page fades away (all
+// but the slider's card), so the digits behind it can be seen at their new size.
 sizeSlider.slider.addEventListener('pointerdown', (e) => {
   if (!isCompact() || e.pointerType === 'mouse') return;
-  settingsSheet.classList.add('peek');
+  settingsSide.classList.add('peek');
   document.body.classList.add('peeking');
   const end = () => {
-    settingsSheet.classList.remove('peek');
+    settingsSide.classList.remove('peek');
     document.body.classList.remove('peeking');
     document.removeEventListener('pointerup', end, true);
     document.removeEventListener('pointercancel', end, true);
@@ -2795,8 +2839,10 @@ function wakeUp() {
 function enterPowerSave() {
   psActive = true;
   closeInsights();
-  if (settingsSheet.open) settingsSheet.hide();
-  if (settingsSide.open) settingsSide.close();
+  if (settingsSide.open) {
+    leavePage();
+    settingsSide.close();
+  }
   if (keypadSheet.open) keypadSheet.hide();
   dialogs.forEach((d) => d.isOpen() && d.hide());
   M3eSnackbar.dismiss();
@@ -3088,9 +3134,8 @@ onChange((key, value) => {
 [shortQuery, tinyQuery].forEach((q) => q.addEventListener('change', () => !pip.window() && playBtn.setAttribute('size', playSize())));
 compactQuery.addEventListener('change', () => {
   if (!pip.window()) playBtn.setAttribute('size', playSize());
-  // Move an open settings panel to the right container for the new width.
-  if (settingsSheet.open) settingsSheet.hide();
-  if (settingsSide.open) settingsSide.close();
+  // An open Settings turns into the full-screen page or the side sheet.
+  settingsSide.classList.toggle('full', isCompact());
   syncSettingsUI();
   render();
 });
