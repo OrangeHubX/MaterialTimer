@@ -892,11 +892,25 @@ body.pip #timer-strip { display: none; }
 @media (min-width: 600px) {
   #face.cards-on #face-bottom { --cards-room: 76px; padding-bottom: var(--cards-room); }
 }
-/* Phones: the strip runs edge to edge and starts at the leading edge, so adding a
-   card never re-centres the others; two cards fit and the third peeks. */
+/* Phones: the strip sits at the bottom of the face, just above the nav bar, in thumb
+   reach. Its cards are 16px from the side edges and 16px above the nav (the strip's
+   4px focus-ring padding included), so it sits symmetrically; the face's block
+   centres in the room above it. The strip runs edge to edge and starts at the
+   leading edge, so adding a card never re-centres the others; two cards fit and the
+   third peeks. (#face-bottom is static here, so the strip is placed in #face-inner.) */
 @media (max-width: 599.98px) {
-  #timer-strip { width: 100cqw; }
+  body #face[data-app-mode="custom"] #face-bottom { position: static; }
+  #timer-strip {
+    top: auto;
+    bottom: calc(var(--bottom-room) + 12px);
+    left: 0;
+    translate: none;
+    width: 100%;
+  }
   #timer-cards { justify-content: flex-start; padding-inline: 16px; scroll-padding-inline: 16px; }
+  /* Room for the strip, and the same 16px above the cards as the face keeps under
+     the top bar, so the block sits midway between the top bar and the cards. */
+  body #face.cards-on #face-inner { padding-bottom: calc(var(--bottom-room) + 16px + 56px + 16px); }
 }
 /* No cards in PiP, so no adding there; hidden but keeping its room, so play stays centred. */
 body.pip .add-timer { visibility: hidden; }
