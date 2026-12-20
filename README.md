@@ -63,4 +63,4 @@ The fonts in `public/fonts/` are generated from the `allo-font` package and comm
 - Typeface: Allo (SIL Open Font License 1.1, see `public/fonts/Allo-OFL.txt`)
 - Icons: Material Symbols (Apache 2.0)
 
-Disclaimer: this project was made for my individual needs. It is vibe coded with Claude and Gemini.
+Disclaimer: this project was made for my individual needs.
