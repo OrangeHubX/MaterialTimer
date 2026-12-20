@@ -19,7 +19,6 @@
   /* Digit size (Settings → Appearance), set by theme.js. */
   --time-scale: 1;
   /* The room above and below the time: the same on both sides, so the time is centred. */
-  --face-gap: 28px;
 
   /* M3 corner scale (ShapeTokens; m3e reads the same values). Every radius in this
      file is one of these, or derived from them (concentric shapes). */
@@ -232,15 +231,25 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   body[data-phase="long"] { --c-page: var(--app-break-bar); }
 }
 
-/* Three rows: whatever shows above and below, the time sits at the centre of the
-   space between the bars. The groups above and below centre in their own rows. */
+/* Three rows (the user's layout):
+     - the name and progress (small clock, chip, today) at the top edge;
+     - the actions (presets, duration, controls) at the bottom edge, in thumb reach
+       on phones, above the room the laps or timer cards hang in;
+     - the time in the middle of the room between them, with what belongs to it: the
+       indicator above (focus dots, stopwatch indicator) and the line below (date,
+       editing keys), --near from the glyphs.
+   The room above and below the time is equal whatever shows; --between is the least
+   of it. */
 #face-inner {
+  --near: 20px;
+  --between: 48px;
+  --part-gap: 16px;
   position: relative;
   z-index: 1;
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-rows: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  grid-template-rows: auto minmax(max-content, 1fr) auto;
   justify-items: center;
   padding: calc(24px + var(--top-room)) 24px calc(24px + var(--bottom-room));
   transition: opacity var(--spring-fast-effects), transform var(--spring-fast-spatial);
@@ -250,29 +259,20 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: var(--part-gap);
   max-width: 100%;
 }
-
-/* Each group sits in the middle of its half, so the room between a group and the
-   digits is about the room between it and the face's edge. --face-gap is the least
-   room on the digits' side, when the halves are tight. */
-#face-top { align-self: stretch; padding-bottom: var(--face-gap); gap: 12px; }
-/* The focus dots and the stopwatch indicator belong to the time: they stay
-   --face-gap above it. The rest (chip, small clock, today) centres in the room
-   left above them, between two equal spacers. */
-#face-top::before,
-#face-top::after { content: ''; flex: 1 1 0; }
-#face-top::after { order: 1; }
-#sessions, #sw-pendulum, #sw-ind { order: 2; }
-/* The line under the time (the date, the editing keys) belongs to the time too: it
-   stays --face-gap below it, and the actions centre in the room left below it,
-   between two equal spacers. (With no line this is where align-self: center put
-   them.) */
-#face-bottom { align-self: stretch; padding-top: var(--face-gap); gap: 20px; }
-#face-bottom::before,
-#face-bottom::after { content: ''; flex: 1 1 0; }
-#subline { order: -1; }
-#face-mid { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+#face-top { align-self: start; }
+#face-bottom { align-self: end; }
+#face-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--near);
+  max-width: 100%;
+  align-self: center;
+  margin-block: var(--between);
+}
 
 @media (max-width: 599.98px) {
   :root { --c-page: var(--c-surface); }
@@ -307,42 +307,9 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   #stage { padding: 0; }
   #face { border-radius: 0; }
   #face-inner { padding: calc(16px + var(--top-room)) 16px calc(16px + var(--bottom-room)); }
-  :root { --face-gap: 24px; }
 
-  /* Phones: the face centres as one block in the room between the top bar and the
-     nav bar, in three parts:
-       1. the name and progress (small clock, chip, today);
-       2. the time, with what belongs to it: the indicator above (focus dots,
-          pendulum) and the line below (date, editing keys), --near from the glyphs;
-       3. the actions (presets, duration, controls).
-     Parts are --between apart; items inside a part are 16px apart. (Wider screens
-     centre each group in its own half.) Laps and timer cards hang below the block,
-     out of it, so they never move it. */
-  #face-inner { --near: 16px; --between: 40px; grid-template-rows: auto auto auto; align-content: center; }
-  #face-top::before,
-  #face-top::after,
-  #face-bottom::before,
-  #face-bottom::after { display: none; }
-  /* (body: the short-screen rules later in the file set other gaps) */
-  body #face-top { gap: 16px; padding-bottom: var(--between); }
-  body #face-bottom { gap: 16px; padding-top: var(--between); }
-  body #dur-row { margin-bottom: 0; }
-  body #face-top:not(:has(> :not([hidden], :empty))) { padding-bottom: 0; }
-  /* An indicator sits --near above the glyphs; when part 1 shows above it, a spacer
-     (between them, in the gaps' flow) makes that room --between. */
-  body #face-top:has(> :is(#sessions, #sw-pendulum, #sw-ind):not([hidden])) { padding-bottom: var(--near); }
-  #face-top:has(> :is(#mini-clock, #mode-chip-slot, #today):not([hidden])):has(> :is(#sessions, #sw-pendulum, #sw-ind):not([hidden]))::after {
-    display: block;
-    flex: none;
-    height: calc(var(--between) - 32px);
-  }
-  /* The line under the time sits --near below the glyphs, and the actions --between
-     below it. */
-  body #face-bottom:has(> #subline:not(:empty)) { padding-top: var(--near); }
-  #face-bottom:has(> #controls:not([hidden])) > #subline:not(:empty) { margin-bottom: calc(var(--between) - 16px); }
-  /* (body: these rules come before the general laps rules in the file) */
-  body #face[data-app-mode="stopwatch"] #face-bottom { --laps-room: 0px; padding-bottom: 0; }
-  body #laps { top: calc(100% + 16px); }
+  /* Phones: the same rows, a little tighter. */
+  #face-inner { --near: 16px; --between: 40px; }
 }
 
 /* Full screen: the face takes the whole screen; the rail floats over it. */
@@ -797,14 +764,10 @@ body.fs:not(.cv) #presets { display: none; }
   --md-sys-color-secondary-container: var(--c-track);
 }
 
-/* A little more room between the duration and the controls: a margin on #dur-row
-   (not on #controls), so it goes away with the row and the gap under the time stays
-   --face-gap in every mode. */
 #dur-row {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 8px;
   transition: opacity var(--spring-default-effects), transform var(--spring-fast-spatial);
 }
 
@@ -934,9 +897,8 @@ body.pip #timer-strip { display: none; }
   #timer-strip.more-start .strip-prev,
   #timer-strip.more-end .strip-next { opacity: 1; pointer-events: auto; }
 }
-/* Wider screens centre the controls in the bottom half, which can leave no room
-   below them: while the strip shows, the group reserves it (the strip, 16px and its
-   4px padding). Phones centre the block and have the room. */
+/* Wider screens: while the strip shows, the bottom group reserves its room (the
+   strip, 16px and its 4px padding), so the block and the cards centre together. */
 @media (min-width: 600px) {
   #face.cards-on #face-bottom { --cards-room: calc(var(--strip-h, 64px) + 12px); padding-bottom: var(--cards-room); }
 }
@@ -956,8 +918,7 @@ body.pip #timer-strip { display: none; }
     width: 100%;
   }
   #timer-cards { justify-content: flex-start; padding-inline: 16px; scroll-padding-inline: 16px; }
-  /* Room for the strip, and the same 16px above the cards as the face keeps under
-     the top bar, so the block sits midway between the top bar and the cards. */
+  /* Room for the strip, so the controls sit 16px above the cards. */
   body #face.cards-on #face-inner { padding-bottom: calc(var(--bottom-room) + 16px + var(--strip-h, 64px) - 8px + 16px); }
 }
 /* No cards in PiP, so no adding there; hidden but keeping its room, so play stays centred. */
@@ -1183,10 +1144,7 @@ body.ps-active { cursor: none; }
 html.pip, body.pip { height: 100%; }
 body.pip { display: flex; }
 body.pip #face { border-radius: 0; }
-body.pip #face-inner { padding: 12px; }
-body.pip { --face-gap: 12px; }
-body.pip #face-top { gap: 6px; }
-body.pip #face-bottom { gap: 10px; }
+body.pip #face-inner { padding: 12px; --near: 8px; --between: 16px; --part-gap: 8px; }
 body.pip #mini-clock { font: var(--type-title-small); letter-spacing: var(--track-title-small); }
 body.pip #dur-row { display: none; }
 body.pip #controls { gap: 8px; }
@@ -1607,21 +1565,16 @@ m3e-snackbar { --m3e-snackbar-margin: max(calc(16px + var(--bottom-room)), var(-
 
 /* ------------------------------------------------------------- short screens */
 
-/* Medium heights (most laptops): tighter spacing so the groups above and below the
-   time fit their halves and the time stays centred. */
+/* Medium heights (most laptops): the block's gaps tighten. */
 @media (max-height: 820px) {
-  :root { --face-gap: 20px; }
-  #face-bottom { gap: 16px; }
+  #face-inner { --near: 16px; --between: 40px; }
   #time { --t: min(23cqw, 27cqh); }
   #time.long { --t: min(16cqw, 23cqh); }
 }
 
 @media (max-height: 560px) {
-  :root { --face-gap: 12px; }
+  #face-inner { --near: 12px; --between: 24px; --part-gap: 8px; }
   #time { --edit-pad: 4px; --edit-gap: 4px; }
-  #face-top { gap: 6px; }
-  #face-bottom { gap: 8px; }
-  #dur-row { margin-bottom: 0; }
   #face-inner { padding-block: calc(12px + var(--top-room)) calc(12px + var(--bottom-room)); }
   #time { --t: min(20cqw, 26cqh); }
   .keypad { gap: 8px; }

@@ -70,6 +70,7 @@ const els = {
   inner: $('face-inner'),
   faceTop: $('face-top'),
   faceBottom: $('face-bottom'),
+  faceMid: $('face-mid'),
   fill: $('progress-fill'),
   chipSlot: $('mode-chip-slot'),
   sessions: $('sessions'),
@@ -2012,7 +2013,7 @@ function swapTime(change, { flyTo, flyFrom } = {}) {
   let titleRect = null;
   let timeRect = null;
   els.time.classList.add('no-size-anim');
-  flip([els.faceTop, els.faceBottom], () => {
+  flip([els.faceTop, els.faceMid, els.faceBottom], () => {
     change();
     getComputedStyle(els.time).fontSize; // the new size, without its transition
     // Measured before the groups start gliding, so the flights aim where things end up.

@@ -61,22 +61,22 @@
       <section id="face" aria-label="Timer">
         <div id="progress-fill" aria-hidden="true"></div>
         <div id="face-inner">
-          <!-- Three rows: the time is always at the centre of the face, whatever shows above or below it. -->
+          <!-- Three rows: the name and progress at the top edge, the actions at the bottom edge, and the time (with its indicator and its line) centred between them. -->
           <div id="face-top" class="face-group">
             <div id="mini-clock" hidden></div>
             <div id="mode-chip-slot" class="soft"></div>
-            <div id="sessions" class="soft" aria-label="Focus sessions"></div>
             <div id="today" class="soft" aria-live="polite"></div>
-            <div id="sw-pendulum" class="sw-indicator" hidden></div>
-            <div id="sw-ind" class="sw-indicator" hidden></div>
           </div>
           <div id="face-mid">
+            <div id="sessions" class="soft" aria-label="Focus sessions"></div>
+            <div id="sw-pendulum" class="sw-indicator" hidden></div>
+            <div id="sw-ind" class="sw-indicator" hidden></div>
             <div id="analog-slot" hidden></div>
             <!-- .t-wrap holds the digits; .t-over is an aria-hidden copy painted in the fill's on-colour, clipped to where the fill is. -->
             <div id="time" role="timer" aria-atomic="true"><span class="t-move"><span class="t-wrap t-layer"></span><span class="t-over t-layer" aria-hidden="true"></span></span></div>
+            <div id="subline"></div>
           </div>
           <div id="face-bottom" class="face-group">
-            <div id="subline"></div>
             <div id="presets" class="soft" role="group" aria-label="Quick timers" hidden></div>
             <div id="wave-slot" hidden></div>
             <div id="dur-row" class="soft">

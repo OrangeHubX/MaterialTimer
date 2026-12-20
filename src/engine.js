@@ -306,9 +306,13 @@ export function loadTimers(data, { resume = false, now = Date.now() } = {}) {
   if (active) {
     state.customName = active.name;
     state.customDur = active.dur;
-    state.remaining = active.running ? Math.max(0, Math.ceil((active.endAt - now) / 1000)) : active.remaining;
-    state.endAt = active.endAt;
-    state.running = active.running && state.mode === 'custom';
+    // The face's time is the timer's only in Timer mode: loading in Focus showed the
+    // saved timer's time over the focus length.
+    if (state.mode === 'custom') {
+      state.remaining = active.running ? Math.max(0, Math.ceil((active.endAt - now) / 1000)) : active.remaining;
+      state.endAt = active.endAt;
+      state.running = active.running;
+    }
   }
   state.timers = single ? [] : list;
   state.activeId = single ? 0 : active.id;
