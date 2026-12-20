@@ -244,6 +244,7 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   --near: 20px;
   --between: 48px;
   --part-gap: 16px;
+  --edge: 48px; /* from the top group and the actions to the face's edges */
   position: relative;
   z-index: 1;
   flex: 1;
@@ -251,7 +252,7 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   display: grid;
   grid-template-rows: auto minmax(max-content, 1fr) auto;
   justify-items: center;
-  padding: calc(24px + var(--top-room)) 24px calc(24px + var(--bottom-room));
+  padding: calc(var(--edge) + var(--top-room)) 24px calc(var(--edge) + var(--bottom-room));
   transition: opacity var(--spring-fast-effects), transform var(--spring-fast-spatial);
 }
 
@@ -306,10 +307,10 @@ body[data-phase="long"] { --c-bar: var(--app-break-bar); }
   #bottom-nav m3e-nav-bar { --m3e-nav-bar-container-color: transparent; --m3e-nav-bar-vertical-item-width: 0px; }
   #stage { padding: 0; }
   #face { border-radius: 0; }
-  #face-inner { padding: calc(16px + var(--top-room)) 16px calc(16px + var(--bottom-room)); }
+  #face-inner { padding-inline: 16px; }
 
-  /* Phones: the same rows, a little tighter. */
-  #face-inner { --near: 16px; --between: 40px; }
+  /* Phones: the same rows, a little tighter. (body: beats the medium-height rule) */
+  body #face-inner { --near: 16px; --between: 40px; --edge: 32px; }
 }
 
 /* Full screen: the face takes the whole screen; the rail floats over it. */
@@ -1144,7 +1145,7 @@ body.ps-active { cursor: none; }
 html.pip, body.pip { height: 100%; }
 body.pip { display: flex; }
 body.pip #face { border-radius: 0; }
-body.pip #face-inner { padding: 12px; --near: 8px; --between: 16px; --part-gap: 8px; }
+body.pip #face-inner { padding: 12px; --near: 8px; --between: 16px; --part-gap: 8px; --edge: 12px; }
 body.pip #mini-clock { font: var(--type-title-small); letter-spacing: var(--track-title-small); }
 body.pip #dur-row { display: none; }
 body.pip #controls { gap: 8px; }
@@ -1567,15 +1568,14 @@ m3e-snackbar { --m3e-snackbar-margin: max(calc(16px + var(--bottom-room)), var(-
 
 /* Medium heights (most laptops): the block's gaps tighten. */
 @media (max-height: 820px) {
-  #face-inner { --near: 16px; --between: 40px; }
+  #face-inner { --near: 16px; --between: 40px; --edge: 40px; }
   #time { --t: min(23cqw, 27cqh); }
   #time.long { --t: min(16cqw, 23cqh); }
 }
 
 @media (max-height: 560px) {
-  #face-inner { --near: 12px; --between: 24px; --part-gap: 8px; }
+  body #face-inner { --near: 12px; --between: 24px; --part-gap: 8px; --edge: 16px; }
   #time { --edit-pad: 4px; --edit-gap: 4px; }
-  #face-inner { padding-block: calc(12px + var(--top-room)) calc(12px + var(--bottom-room)); }
   #time { --t: min(20cqw, 26cqh); }
   .keypad { gap: 8px; }
   .keypad__display { font-size: 2rem; line-height: 2.5rem; padding-block: 0; } /* headline-large */
