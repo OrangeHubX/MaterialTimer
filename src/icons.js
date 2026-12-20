@@ -28,6 +28,9 @@ import rounded_check from '@material-symbols/svg-400/rounded/check.svg';
 import rounded_tune from '@material-symbols/svg-400/rounded/tune.svg';
 import rounded_history from '@material-symbols/svg-400/rounded/history.svg';
 import rounded_install_desktop from '@material-symbols/svg-400/rounded/install_desktop.svg';
+import rounded_download from '@material-symbols/svg-400/rounded/download.svg';
+import rounded_upload from '@material-symbols/svg-400/rounded/upload.svg';
+import rounded_database from '@material-symbols/svg-400/rounded/database.svg';
 import rounded_dark_mode from '@material-symbols/svg-400/rounded/dark_mode.svg';
 import rounded_light_mode from '@material-symbols/svg-400/rounded/light_mode.svg';
 import rounded_brightness_auto from '@material-symbols/svg-400/rounded/brightness_auto.svg';
@@ -77,6 +80,9 @@ import sharp_check from '@material-symbols/svg-400/sharp/check.svg';
 import sharp_tune from '@material-symbols/svg-400/sharp/tune.svg';
 import sharp_history from '@material-symbols/svg-400/sharp/history.svg';
 import sharp_install_desktop from '@material-symbols/svg-400/sharp/install_desktop.svg';
+import sharp_download from '@material-symbols/svg-400/sharp/download.svg';
+import sharp_upload from '@material-symbols/svg-400/sharp/upload.svg';
+import sharp_database from '@material-symbols/svg-400/sharp/database.svg';
 import sharp_dark_mode from '@material-symbols/svg-400/sharp/dark_mode.svg';
 import sharp_light_mode from '@material-symbols/svg-400/sharp/light_mode.svg';
 import sharp_brightness_auto from '@material-symbols/svg-400/sharp/brightness_auto.svg';
@@ -128,6 +134,9 @@ const rounded = {
   'tune': rounded_tune,
   'history': rounded_history,
   'install_desktop': rounded_install_desktop,
+  'download': rounded_download,
+  'upload': rounded_upload,
+  'database': rounded_database,
   'dark_mode': rounded_dark_mode,
   'light_mode': rounded_light_mode,
   'brightness_auto': rounded_brightness_auto,
@@ -179,6 +188,9 @@ const sharp = {
   'tune': sharp_tune,
   'history': sharp_history,
   'install_desktop': sharp_install_desktop,
+  'download': sharp_download,
+  'upload': sharp_upload,
+  'database': sharp_database,
   'dark_mode': sharp_dark_mode,
   'light_mode': sharp_light_mode,
   'brightness_auto': sharp_brightness_auto,

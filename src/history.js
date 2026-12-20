@@ -21,21 +21,52 @@ const MERGE_GAP = 2 * 60 * 1000;
 const CHECKPOINT = 60 * 1000;
 
 export const KINDS = ['focus', 'timer', 'stopwatch'];
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const pos = (x) => (Number.isFinite(x) && x > 0 ? x : 0);
 
 let data = load();
 const listeners = new Set();
 
 function load() {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY));
-    if (d && typeof d === 'object' && d.days) {
-      const log = Array.isArray(d.log) ? d.log : [];
-      let next = d.nextId || 1;
-      for (const e of log) e.id ||= next++;
-      return { days: d.days, log, goals: d.goals || {}, first: d.first || null, nextId: next };
-    }
+    const d = normalize(JSON.parse(localStorage.getItem(KEY)));
+    if (d) return d;
   } catch {}
   return { days: {}, log: [], goals: {}, first: null, nextId: 1 };
+}
+
+/**
+ * A store read from outside (localStorage, an imported file): only what has the
+ * right shape is kept, and every entry gets an id. null when it isn't a store at all.
+ */
+function normalize(d) {
+  if (!d || typeof d !== 'object' || !d.days || typeof d.days !== 'object') return null;
+  const days = {};
+  for (const [k, v] of Object.entries(d.days)) {
+    if (!DAY_KEY.test(k) || !v || typeof v !== 'object') continue;
+    const intents = {};
+    for (const [name, s] of Object.entries(v.intents || {})) if (name && pos(s)) intents[name] = s;
+    days[k] = { focus: pos(v.focus), timer: pos(v.timer), stopwatch: pos(v.stopwatch), sessions: Math.round(pos(v.sessions)), intents };
+  }
+  let next = Math.max(1, Math.round(pos(d.nextId)));
+  const log = [];
+  for (const e of Array.isArray(d.log) ? d.log : []) {
+    if (!e || !KINDS.includes(e.kind) || !Number.isFinite(e.start) || !(e.end >= e.start) || !(e.secs >= 0)) continue;
+    const entry = { id: Number.isInteger(e.id) && e.id > 0 ? e.id : 0, kind: e.kind, label: typeof e.label === 'string' ? e.label : '', start: e.start, end: e.end, secs: e.secs, n: Math.round(pos(e.n)) };
+    if (typeof e.intent === 'string') entry.intent = e.intent;
+    if (e.parts && typeof e.parts === 'object') {
+      entry.parts = {};
+      for (const [k, s] of Object.entries(e.parts)) if (DAY_KEY.test(k) && pos(s)) entry.parts[k] = s;
+    }
+    log.push(entry);
+  }
+  for (const e of log) next = Math.max(next, e.id + 1);
+  for (const e of log) e.id ||= next++;
+  log.sort((a, b) => a.start - b.start);
+  const goals = {};
+  for (const k of ['all', ...KINDS]) if (Number.isFinite(d.goals?.[k]) && d.goals[k] >= 0) goals[k] = Math.round(d.goals[k]);
+  const first = typeof d.first === 'string' && DAY_KEY.test(d.first) ? d.first : null;
+  return { days, log, goals, first, nextId: next };
 }
 
 let minSecs = 0;
@@ -76,6 +107,11 @@ function prune() {
 function add(kind, label, intent, start, end) {
   if (!(end > start)) return;
   const last = data.log[data.log.length - 1];
+  // The run still adds to an entry renamed meanwhile: it goes on under the new name.
+  if (alias && last?.id === alias.id && kind === alias.kind && label === alias.label && intent === alias.intent) {
+    label = last.label;
+    intent = intentOf(last);
+  } else alias = null;
   const merge = last && last.kind === kind && last.label === label && start - last.end <= MERGE_GAP;
   // A short run on its own is most likely a slip (a start and a quick stop): not kept.
   if (!merge && (end - start) / 1000 < minSecs) return;
@@ -106,6 +142,9 @@ function add(kind, label, intent, start, end) {
 
 // The run being tracked: { kind, label, intent, start, until }.
 let open = null;
+// An entry renamed while the open run still adds to it: { id, kind, label, intent }
+// (the run's own name), so the run keeps adding to it.
+let alias = null;
 
 /**
  * Reports what runs now. kind: 'focus' | 'timer' | 'stopwatch' | null. `until` caps a
@@ -232,6 +271,29 @@ export function restore(entries) {
   save();
 }
 
+/**
+ * Renames an entry. A Focus entry's name is its intention, so its time moves to the
+ * new one in each day's intentions. Returns the old { label, intent } (for Undo), or
+ * null if nothing changed.
+ */
+export function rename(id, label, intent = undefined) {
+  const e = data.log.find((x) => x.id === id);
+  label = (label || '').trim();
+  if (!e) return null;
+  if (intent === undefined) intent = e.kind === 'focus' ? label : e.intent;
+  if (label === e.label && intent === e.intent) return null;
+  const before = { label: e.label, intent: e.intent };
+  const newest = data.log[data.log.length - 1];
+  if (open && newest === e && open.kind === e.kind && alias?.id !== id && open.label === e.label) alias = { id, kind: open.kind, label: open.label, intent: open.intent };
+  apply(e, -1);
+  e.label = label;
+  if (intent === undefined) delete e.intent;
+  else e.intent = intent;
+  apply(e, 1);
+  save();
+  return before;
+}
+
 /** The ids of entries shorter than `secs` (Settings → Insights → Remove short entries). */
 export const shortIds = (secs) => data.log.filter((e) => e.secs < secs).map((e) => e.id);
 
@@ -239,6 +301,66 @@ export function clear() {
   open = open ? { ...open, start: Date.now() } : null;
   data = { days: {}, log: [], goals: data.goals, first: null, nextId: data.nextId }; // goals are settings, not history
   save();
+}
+
+// ---- export and import (Settings → General → Your data)
+
+/** The whole store, for a backup file: the run still open is written in first. */
+export function exportData(now = Date.now()) {
+  flush(now);
+  return JSON.parse(JSON.stringify(data));
+}
+
+/** How much an imported store holds, for the import dialog; null when it isn't one. */
+export function describe(d) {
+  const n = normalize(d);
+  return n && { sessions: n.log.length, first: n.first || Object.keys(n.days).sort()[0] || null };
+}
+
+/** Puts `d` in place of everything recorded (an import's Replace, or its Undo). */
+export function replaceAll(d) {
+  const n = normalize(d);
+  if (!n) return false;
+  open = null;
+  data = n;
+  prune();
+  save();
+  return true;
+}
+
+/**
+ * Adds an imported store to this one. An entry with the same kind and start second as
+ * one here is the same session, and is skipped. A day only the file has comes over
+ * whole (it may hold time from before its log, which is capped); the entries added
+ * put their time on the days both have. Goals come from the file.
+ * Returns the number of sessions added, or -1 when `d` isn't a store.
+ */
+export function merge(d) {
+  const o = normalize(d);
+  if (!o) return -1;
+  const copied = new Set();
+  for (const [k, v] of Object.entries(o.days)) {
+    if (data.days[k]) continue;
+    data.days[k] = { ...v, intents: { ...v.intents } };
+    copied.add(k);
+  }
+  const keyOf = (e) => `${e.kind}|${Math.round(e.start / 1000)}`;
+  const have = new Set(data.log.map(keyOf));
+  let added = 0;
+  for (const e of o.log) {
+    if (have.has(keyOf(e))) continue;
+    const entry = { ...e, parts: { ...partsOf(e) }, id: data.nextId++ };
+    const fresh = Object.fromEntries(Object.entries(entry.parts).filter(([k]) => !copied.has(k)));
+    apply({ ...entry, parts: fresh, n: copied.has(dayKey(entry.end)) ? 0 : entry.n }, 1);
+    data.log.push(entry);
+    added++;
+  }
+  data.log.sort((a, b) => a.start - b.start);
+  data.goals = o.goals;
+  if (o.first && (!data.first || o.first < data.first)) data.first = o.first;
+  prune();
+  save();
+  return added;
 }
 
 /** Brings in v3.1's today line ({ date, sessions, minutes }) once. */

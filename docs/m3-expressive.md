@@ -70,17 +70,26 @@ Spring values (Compose `ExpressiveMotionTokens.kt`, `StandardMotionTokens.kt`):
   - `--spring-fast-spatial` is 425 ms, overshoot ≈1.094;
   - `--spring-default-spatial` is 450 ms, overshoot ≈1.015;
   - the others are `--spring-slow-spatial`, `--spring-fast-effects`, `--spring-default-effects` and `--spring-slow-effects`.
-- `SPRING` in `src/ui.js` holds the same curves for the Web Animations API.
+- `SPRING` in `src/ui.js` reads those same custom properties at load (`{ duration, easing, pts }`, `pts` parsed from the `linear()`), so app.css is the only source. `analog.js` springs its hands from `SPRING.*.pts`; `springPeak()` gives a spring's overshoot time (the fidget's rebound haptic).
 - The curves are also written to `--md-sys-motion-spring-*`, which `@m3e/web` reads. Without those tokens m3e falls back to cubic-béziers.
 - Uses:
   - digits roll on fast spatial;
   - a fill jump uses slow spatial;
   - the keypad → face flight uses slow spatial;
   - break ↔ focus and theme colour changes use slow effects;
-  - settings reveals run height on default spatial and opacity on default effects;
-  - view transitions use the official default-effects curve.
-- Exits (the side sheet closing) use the M3 emphasized-accelerate curve (`cubic-bezier(0.3, 0, 0.8, 0.15)`, 200 ms): a spring's overshoot reads wrong on something leaving.
-- **No hard-coded durations** (`0.3s`, `ease-out`) in new code. Use a token. The pendulum's own swing timings are the frozen exception.
+  - settings reveals (`reveal()`) show on default effects and hide on fast effects (a height: effects, no overshoot). They animate the height **and** the padding, min-height, margins and borders from 0, so a row makes room in place (rows have M3 padding and a 56/72px min-height: animating the height alone popped them in at that size). A hide holds its last frame until `hidden` lands;
+  - shape morphs (the play button's square ↔ round, a connected group's corners) run `border-radius` on fast spatial and the colour on fast effects (`springRadius()`), and **head straight for the new shape** (`morphTarget()`, below);
+  - calm controls fade out on slow effects; the time editor's frame fades in on default effects;
+  - FLIP (`flip(els, change)` in `ui.js`): elements a layout change moves glide from their old place on default spatial (the face's groups when the time changes size in the editor);
+  - the fidget squeeze and release use fast spatial;
+  - settings page changes slide on default spatial and fade on default effects;
+  - whole-page recolours (view transitions) use slow effects.
+- **Fade through** (M3 top-level transition) is one helper, `fadeThrough(el, change)` in `ui.js`: out in 90 ms on fast effects, change, then in over 210 ms on default effects with the incoming content scaling from 0.92. Mode switches, Insights and the face settings use it. `fadeIn(el)` is the second half alone.
+  - The time editor needs its fields live at once (typing straight after the click must land), so it can't wait out the 90 ms. `swapTime()` in `main.js` does the change at once and fades a copy of the old form out where it was, while the new form fades in after it with a 90 ms delay: the same fade through, with no input lag. The time's size changes under the fade without its spring (`.no-size-anim`): springing from `MM:SS` to `HH:MM:SS` width overshot and made the click feel violent.
+- Exits (the side sheet closing) use the M3 emphasized-accelerate curve, `--motion-exit` (`200ms cubic-bezier(0.3, 0, 0.8, 0.15)`): a spring's overshoot reads wrong on something leaving.
+- Swipe-to-dismiss (`dragDismiss()` in `ui.js`: snackbars, Insights entries, timer cards) flies out **linearly** at the finger's speed (90–200 ms), so it keeps the speed it had; a cancelled swipe springs back on fast spatial.
+- Loops are not transitions and keep their own timing: the running dot's `pulse-dot`, the pendulum, the timer card's ring (linear, one step a second).
+- **No hard-coded durations** (`0.3s`, `ease-out`) in new code. Use a token. The loops above are the only exceptions.
 - `prefers-reduced-motion` cuts every animation to 1 ms, and `reducedMotion()` skips scripted motion.
 
 ## Shape (m3.material.io/styles/shape)
@@ -93,8 +102,9 @@ The corner scale: none 0, extra-small 4, small 8, medium 12, large 16, large-inc
 - Use the 35-shape library for visual elements, sparingly. Don't put unconventional shapes on text-heavy containers.
 
 In this app:
+- app.css maps the scale to `--shape-xs/sm/md/lg/lg-inc/xl/xl-inc/xxl/full` (from m3e's `--md-sys-shape-corner-value-*`). **No literal radius:** use a token, or `calc()` one from its parts when it is concentric (the timer card is the ring's half plus its padding; the Insights log's rows are the card's radius minus its padding);
 - the face is 32 (XL-increased);
-- dialogs and sheets are 28;
+- dialogs and the bottom sheet are 28; the side sheet is large (16), as MDC's `shapeAppearanceCornerLarge`;
 - the selected colour swatch morphs from round to a 32% squircle;
 - the dial is `cookie12Sided`.
 
@@ -119,7 +129,7 @@ In this app:
 | label-large / medium / small | 14/20 · 12/16 · 11/16 (all 500) |
 
 In this app:
-- every fixed text size maps to a role;
+- every fixed text size maps to a role, through `--type-<role>` (a `font` shorthand in **rem**, m3e's default values) and `--track-<role>`, so app text scales with the browser's font size as m3e's does. Emphasized weights are `--weight-emphasized-body` (500) and `--weight-emphasized-label` (700). `font` resets `font-variant-numeric`: put `tabular-nums` after it;
 - sheet titles are title-large;
 - settings group titles are title-small in primary;
 - list headlines are body-large, and notes body-medium;
@@ -166,10 +176,12 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
   - m3e `m3e-list variant="segmented"` uses a 2px gap, large (16) outer corners, extra-small (4) inner corners, items on surface, and 12px item spacing.
   - In the app, `.settings__group` copies that in CSS, with items on surface-bright over the surface-container-low sheet.
   - Keep supporting text to 1–3 lines.
+  - **Heights:** one line 56 (8px vertical padding), two lines 72 and three lines 88 (12px padding). Settings rows and options with a note, and the Insights log rows, take 72 and grow to 88 when the text wraps.
+  - A `radiogroup` holds only radios: `optionList()` makes its own segmented list, and the controls that follow (volume, fade, the indicator style) go in the next list, 8px below.
 - **Tabs:**
   - for related content within one page;
   - **don't pair a navigation bar with another bar that also navigates**.
-  - Settings uses `m3e-tabs variant="primary" stretch`: General, then one tab per mode, opening on the current mode's tab.
+  - The app has no tabs: Settings is list-detail (see Settings, below).
 - **Dialogs:**
   - for critical decisions only; low-priority messages go in a snackbar;
   - headline: a short statement or question, never "Are you sure?";
@@ -180,13 +192,14 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
   - In the app, `makeDialog()` builds centred modals with text actions. `confirm: true` gives the committing action the firm haptic.
 - **Side sheets:**
   - **placed on the right edge** (the trailing edge; the left in right-to-left), away from the navigation rail;
+  - **in this app, Settings opens on the leading (left) edge instead**, next to its button on the rail. That was the user's decision (December 2026): the sheet comes from where it was asked for. Its trailing corners are large (16); it slides in from the left and leaves that way on `--motion-exit`;
   - may be inset 16 dp;
   - max width 400;
   - modal: surface-container-low with a scrim;
   - padding: 24 start and end, 16 start with an icon;
   - a close button is highly recommended;
   - they scroll vertically only.
-  - In the app, `.side-sheet` (a native `<dialog>`) slides in from the right.
+  - In the app, `.side-sheet` (a native `<dialog>`) slides in from the right, with corners large (16) on its leading side and the scrim at 32%.
 - **Bottom sheet:**
   - container surface-container-low, top corners 28;
   - drag handle 32×4.
@@ -204,6 +217,7 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
   - active and inactive icons need 3:1 against the container;
   - snackbars sit above it;
   - tokens: active indicator 40 high, 16 leading and trailing.
+  - In the app every item shows its label (until v3.3 only the selected one did); five fit a 360px bar untruncated.
 - **Sliders:**
   - **changes take effect immediately, while dragging**;
   - the value indicator shows while the handle is pressed;
@@ -223,7 +237,9 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
 - **Wavy linear progress:** for **determinate progress only**. Don't use a progress indicator as decoration. That's why the Stopwatch's Wave is a plain canvas wave.
 - **State layers:**
   - hover 8%, focus and press 10% (m3e: `--md-sys-state-*`);
-  - under `@media (hover: none)` the hover layer is 0.
+  - under `@media (hover: none)` the hover layer is 0, and the app's own hover rules sit inside `@media (hover: hover)`, so a tap leaves no hover state behind.
+- **Focus indicator:** `--focus-ring`, 3px secondary, outside the element. The build checks secondary at 3:1 on every surface it is drawn over.
+- **Play/pause (toggle):** round while idle or paused, square while running, as M3 toggle buttons go round → square when selected.
 
 ## Settings: list-detail, not tabs (read on m3.material.io, December 2026)
 
@@ -234,7 +250,7 @@ Tokens come from the Compose files (`tokens/*.kt`) unless noted. Guidance comes 
 
 ## Navigation and back
 
-- Selecting a destination uses a top-level transition: the face fades out and back in (`#face.switching`). Insights, a destination that covers the face, **fades through** (in over 210 ms with a slight scale from 0.98), and the face fades back the same way.
+- Selecting a destination uses the top-level transition, **fade through** (`fadeThrough()`: out 90 ms, in 210 ms from a 0.92 scale). Insights, a destination that covers the face, fades in the same way, and the face fades back.
 - A navigation bar holds three to five destinations; this app has five (four modes and Insights).
 - **Back closes the top overlay.** M3 predictive back applies to sheets, dialogs and the modal rail.
   - In the app, `closesOnBack()` gives each open sheet or dialog a history entry. Back (Android's gesture, the browser button) closes it instead of leaving the app, and closing it any other way removes the entry again.
@@ -251,7 +267,7 @@ M3 has no haptics page. Android's principles apply:
 
 In this app (`src/haptics.js`):
 - **tick**: drag steps, slider steps, keypad digits, steppers, thresholds;
-- **tap**: buttons, chips, switches, tabs, list choices, dismissive dialog actions;
+- **tap**: buttons, chips, switches, list choices, dismissive dialog actions, a swipe that dismisses;
 - **confirm**: start and pause, a mode switched, a time set, a committing dialog action, Enter to save;
 - **heavy**: reset and skip.
 - The alarm's buzz is the only long pattern, and it is a notification, not feedback.
@@ -266,7 +282,7 @@ In this app (`src/haptics.js`):
 
 ## @m3e/web in this app
 
-- Version: `@m3e/web` 2.14.1, pinned. It is Lit web components by matraic (MIT). Import only the modules in use (`src/m3e.js`). It now includes `tabs`, which pulls in `slide-group` and swipe gestures (`disable-swipe` is set, so sliders inside tabs drag freely).
+- Version: `@m3e/web` 2.14.1, pinned. It is Lit web components by matraic (MIT). Import only the modules in use (`src/m3e.js`). `tabs` is no longer imported (Settings has no tabs).
 - **The ShadyCSS shim.** `src/shady.js` sets `window.ShadyCSS = { nativeShadow: false }` before Lit loads, and it must stay the first import in `main.js`.
   - Lit then writes each component's styles into a `<style>` in its shadow root, instead of document-bound `adoptedStyleSheets`, which are lost when `#face` moves into the Document PiP window.
   - It relies on a Lit internal (`supportsAdoptingStyleSheets`). Re-check after any Lit or m3e upgrade: open PiP and confirm the controls are styled.
@@ -277,6 +293,14 @@ In this app (`src/haptics.js`):
 - **Nav bar items have a 112px minimum** (`--m3e-nav-bar-vertical-item-width`). Five of them overflow a 360px screen, and the bar scrolls sideways; set it to `0px` so they share the width (each item is `flex: 1`).
 - **Filter chips** (`m3e-filter-chip-set`, `m3e-filter-chip`) are multi-select at heart. For a required single choice (the Insights filter), cancel `beforeinput` on the selected chip and deselect the others on `change`, as `choiceGroup()` does for buttons.
 - **Recolouring an icon button on a coloured container:** a standard icon button draws its icon in `on-surface-variant`. On a primary or secondary container, set `--md-sys-color-on-surface-variant` to that container's `on-*` role on the parent (the Insights week card, the face timer's card). The wavy progress indicator likewise takes `--md-sys-color-primary` and `--md-sys-color-secondary-container` (its track).
+- **Shape morphs go through the pressed shape.** A button's `:state(--pressed)` applies `shape-pressed-morph` (a smaller radius) until the press ends, and the radius transitions only once a button has been pressed (`--resting`). So a click that changes the shape went old → pressed → new (the play button: 28 → 15 → 68px), and a shape set by script snapped.
+  - `springRadius(el)` adds a `<style data-mt-radius>` to the shadow root that always transitions `border-radius` (and the background) on the springs.
+  - `morphTarget(el, radius)` sets the button's `--m3e-[icon-]button-[size-]shape-pressed-morph` to the shape the click will give it, so the press starts the morph and the release completes it, with no detour. The play button calls it from `syncPlayShape()`.
+  - **The pressed state outlasts a quick click.** m3e's `PressedController` keeps `--pressed` for at least `minPressedDuration` (225ms for buttons and icon buttons). A click lands at mouseup (about 80ms), so the click's render runs while the button is still pressed. Changing the press target then sends the shape back toward the old one until the 225ms are up. `morphTarget()` therefore waits until the button is no longer pressed (`afterPress()`, polled on animation frames).
+  - Connected groups set `--_button-start/end-shape-pressed-morph` on slotted buttons. `choiceGroup()` sets them to the selected (round) shape, through `--choice-round`: half the group's height, from a `ResizeObserver` (toward 9999px a morph is a snap at the end). Its CSS default is 20px (the small button's 40px), not 9999px: a group on a page not opened yet is hidden and measures 0, so with 9999px it morphed into place the first time the page opened.
+  - Re-check after an m3e upgrade.
+- **Moving a thing between containers (container transform, M3 motion).** A new timer takes the face, and the old one goes into its card. A snapshot of the old chip and digits (`ghost()`: a copy with each element's computed look written inline, in a fixed layer, so it keeps its size after the rules that styled it stop applying) shrinks into the card's name and time on default spatial. It fades over the middle of the flight while the card's text fades in, so the eye follows one object. Cancel runs it backwards on the real elements (FLIP). Measure the targets inside the layout change, before `flip()` starts the groups gliding, or the flight aims at a moving point.
+- **A dialog's field can be focused a frame after `show()` resolves**, not at once: the native `<dialog>` inside opens on Lit's next update, and until then the field is inert. Use `dlg.show().then(() => requestAnimationFrame(() => input.focus()))`.
 - **Menus** (`m3e-menu`, `m3e-menu-item`, `m3e-divider`): put an `m3e-menu-trigger for="<menu id>"` inside the button that opens it. The menu is a popover, so it can live at the end of `<body>`. A plain item does not close the menu: call `menu.hide()` in its click handler. Icons go in the item's `icon` slot; leave them off where every item would repeat the same one.
 - Useful components not yet used: `m3e-list` (`segmented`), `m3e-toolbar`, `m3e-tooltip`, `m3e-expansion-panel`, `m3e-split-button` and `m3e-fab-menu`.
 

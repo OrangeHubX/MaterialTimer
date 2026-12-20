@@ -15,12 +15,13 @@
 // grab lines; the hidden hand shapes there only carry the colours (CSS sets them,
 // with the night, break and power-save rules), which the canvas reads.
 import { materialShapePath } from 'material/core/shapes';
+import { SPRING } from './ui.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-// Springs as easing samples (the same curves as --spring-fast-spatial and
-// --spring-bouncy in app.css).
-const FAST = { ms: 425, pts: [0, 0.102, 0.323, 0.57, 0.784, 0.942, 1.039, 1.085, 1.094, 1.082, 1.06, 1.037, 1.018, 1.004, 0.995, 0.992, 0.991, 0.992, 0.995, 0.997, 0.999, 1, 1.001, 1.001, 1] };
-const BOUNCY = { ms: 950, pts: [0, 0.06, 0.212, 0.415, 0.634, 0.839, 1.011, 1.138, 1.217, 1.251, 1.248, 1.217, 1.17, 1.115, 1.061, 1.013, 0.976, 0.952, 0.938, 0.936, 0.941, 0.952, 0.965, 0.979, 0.992, 1.003, 1.01, 1.015, 1.016, 1.016, 1.013, 1.01, 1.007, 1.003, 1, 0.998, 1] };
+// Springs as easing samples, from the app's tokens: the hands step on fast spatial;
+// a hand let go after a drag travels a long arc back, on default spatial.
+const FAST = { ms: SPRING.fastSpatial.duration, pts: SPRING.fastSpatial.pts };
+const RETURN = { ms: SPRING.defaultSpatial.duration, pts: SPRING.defaultSpatial.pts };
 const ease = (pts, t) => {
   if (t >= 1) return 1;
   const x = Math.max(0, t) * (pts.length - 1);
@@ -189,7 +190,7 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
   }
 
   let last = { now: Date.now(), seconds: false };
-  let bouncy = false; // the next set() springs back with the bouncy spring
+  let returning = false; // the next set() springs a let-go hand back to the time
 
   // Grab and turn a hand; it springs back to the time when let go.
   for (const hand of Object.values(hands)) {
@@ -219,9 +220,9 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
       if (!hand.held) return;
       hand.held = false;
       hand.grab.classList.remove('dragging');
-      bouncy = true;
+      returning = true;
       api.set(Date.now(), last.seconds);
-      bouncy = false;
+      returning = false;
       if (hand.anim) hand.anim.land = true;
     };
     hand.grab.addEventListener('pointerup', release);
@@ -237,11 +238,11 @@ export function createAnalog({ onGrab, onStep, onLand } = {}) {
       const d = new Date(now);
       const s = d.getSeconds();
       // The minute hand steps once a minute and the hour hand moves with it. Turned a
-      // fraction of a degree every second with a bouncy spring, their long edges
+      // fraction of a degree every second with a spring, their long edges
       // wobbled under a pixel each second and the edge steps visibly crawled.
       const m = d.getMinutes();
       const h = (d.getHours() % 12) + m / 60;
-      const spring = bouncy ? BOUNCY : FAST;
+      const spring = returning ? RETURN : FAST;
       turn(hands.hour, h * 30, spring);
       turn(hands.min, m * 6, spring);
       turn(hands.sec, s * 6, spring);

@@ -21,8 +21,9 @@ import { drawFavicon, clearFavicon } from './favicon.js';
 import { createAnalog } from './analog.js';
 import { createDigits } from './digits.js';
 import * as hist from './history.js'; // not `history`: that is window.history
+import * as backup from './backup.js';
 import { createInsights } from './insights.js';
-import { h, iconEl, iconButton, button, choiceGroup, reveal, SPRING, reducedMotion } from './ui.js';
+import { h, iconEl, iconButton, button, choiceGroup, reveal, SPRING, springPeak, reducedMotion, fadeIn, fadeThrough, dragDismiss, springRadius, morphTarget, flip, ghost, FADE_THROUGH } from './ui.js';
 
 const APP_VERSION = __APP_VERSION__;
 const { state } = engine;
@@ -67,6 +68,8 @@ const els = {
   stage: $('stage'),
   face: $('face'),
   inner: $('face-inner'),
+  faceTop: $('face-top'),
+  faceBottom: $('face-bottom'),
   fill: $('progress-fill'),
   chipSlot: $('mode-chip-slot'),
   sessions: $('sessions'),
@@ -169,11 +172,22 @@ function buildPresets() {
 const plainName = () => (state.timers.length ? state.customName : 'Custom Timer');
 
 function quickStart(secs, name) {
+  if (timeEdit.open) return fillEditor(secs, name);
   if (state.running) engine.pause();
   stopAlarm(false);
   setCustom(secs, name);
   springFill();
   startRun();
+}
+
+/** While a timer is set or made, a preset fills the editor instead of starting (a named one, its name too). */
+function fillEditor(secs, name) {
+  setField(0, Math.floor(secs / 3600));
+  setField(1, Math.floor((secs % 3600) / 60));
+  setField(2, secs % 60);
+  if (name && name !== plainName()) nameBox.input.value = name;
+  updateCards();
+  timerWindow().setTimeout(() => focusField(0), 0);
 }
 
 /** Sets the Timer's length and name, and remembers them for the next visit. */
@@ -256,7 +270,7 @@ const setWave = (v) => {
 // ---------------------------------------------------------------------------
 
 const resetBtn = iconButton('replay', 'Reset', { variant: 'tonal', size: 'medium', class: 'ctl-side' });
-const playBtn = iconButton('play_arrow-fill', 'Start', { variant: 'filled', size: playSize(), width: 'wide', shape: 'square', class: 'play-btn' });
+const playBtn = iconButton('play_arrow-fill', 'Start', { variant: 'filled', size: playSize(), width: 'wide', shape: 'rounded', class: 'play-btn' });
 const skipBtn = iconButton('skip_next-fill', 'Skip to next phase', { variant: 'tonal', size: 'medium', class: 'ctl-side' });
 // Stopwatch: Lap takes the skip button's place (enabled while running).
 const lapBtn = iconButton('flag', 'Lap', { variant: 'tonal', size: 'medium', class: 'ctl-side', title: 'Lap (L)' });
@@ -272,32 +286,43 @@ $('dec-slot').replaceWith(decBtn);
 $('inc-slot').replaceWith(incBtn);
 
 resetBtn.addEventListener('click', () => {
+  // Editing (or making) a timer: Reset is Cancel, Play is Done.
+  if (timeEdit.open) {
+    haptic('tap');
+    return closeTimeEdit();
+  }
   haptic('heavy');
   doReset();
 });
 playBtn.addEventListener('click', () => {
-  // Editing the time: Play sets it and starts, like Enter, so a mouse needs no keyboard.
   if (timeEdit.open) return commitTimeEdit();
   haptic('confirm');
   toggleRun();
 });
+// While editing, a press on Cancel or Done keeps the focus (and its highlight) in the
+// field until the click acts: focus leaving the editor would close it first.
+for (const b of [resetBtn, playBtn]) b.addEventListener('pointerdown', (e) => timeEdit.open && e.preventDefault());
 
-// The play button's corners morph square ↔ round on start and pause. m3e springs the
-// radius only while pressed, and toward 9999px, which reaches round at once; so the
-// round radius is set to exactly half the height, and the corners always spring.
-function smoothPlayMorph() {
-  const root = playBtn.shadowRoot;
-  if (!root || root.querySelector('style[data-mt]')) return;
-  const st = document.createElement('style');
-  st.dataset.mt = '';
-  st.textContent = '@media (prefers-reduced-motion: no-preference) { .base { transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), border-radius var(--spring-fast-spatial) !important; } }';
-  root.append(st);
-}
-customElements.whenDefined('m3e-icon-button').then(() => requestAnimationFrame(smoothPlayMorph));
+// The play button is an M3 toggle: round while idle or paused, square while running
+// (selected). Its round radius is exactly half its height (toward 9999px a morph is a
+// snap at the end), its corners always spring (springRadius), and a press heads
+// straight for the shape the click will give it (syncPlayShape).
+springRadius(playBtn);
+let playRound = '9999px';
 new ResizeObserver(() => {
-  const half = `${playBtn.offsetHeight / 2}px`;
-  for (const size of ['', 'extra-small-', 'small-', 'medium-', 'large-', 'extra-large-']) playBtn.style.setProperty(`--m3e-icon-button-${size}shape-round`, half);
+  playRound = `${playBtn.offsetHeight / 2}px`;
+  for (const size of ['', 'extra-small-', 'small-', 'medium-', 'large-', 'extra-large-']) playBtn.style.setProperty(`--m3e-icon-button-${size}shape-round`, playRound);
+  syncPlayShape();
 }).observe(playBtn);
+// m3e's square corner per icon-button size (its tokens).
+const PLAY_SQUARE = { 'extra-small': 'var(--shape-md)', small: 'var(--shape-md)', medium: 'var(--shape-lg)', large: 'var(--shape-xl)', 'extra-large': 'var(--shape-xl)' };
+function syncPlayShape() {
+  const square = state.running && !timeEdit.open; // Done is an action, not the running toggle
+  playBtn.setAttribute('shape', square ? 'square' : 'rounded');
+  // Running, a click pauses (round); otherwise it starts (square). Done keeps its
+  // shape: the editor closes, nothing starts. (morphTarget waits for the press to end.)
+  morphTarget(playBtn, square || timeEdit.open ? playRound : PLAY_SQUARE[playBtn.getAttribute('size')] || 'var(--shape-xl)');
+}
 skipBtn.addEventListener('click', () => {
   haptic('heavy');
   doSkip();
@@ -336,27 +361,7 @@ const rail = h('m3e-nav-rail', { 'aria-label': 'Modes' }, ...navItems());
 const bottomNav = h('m3e-nav-bar', { mode: 'compact', 'aria-label': 'Modes' }, ...navItems());
 els.bottomNav.append(bottomNav);
 
-// The phone bar shows only the selected item's label (M3: "show label on active
-// only"); the others are icons, centred in the bar. When an item is selected its icon
-// and pill rise on the default spatial spring and the label fades in under them.
-// m3e's item is a column (32px icon, 4px gap, an empty collapsible, 4px gap, 16px
-// label), so an icon drops by (4 + 4 + 16) / 2 = 12px to sit centred. The label stays in the item's accessible name.
-const NAV_LABEL_CSS = `
-:host(:not([selected])) .indicator, :host(:not([selected])) .icon-wrapper { translate: 0 12px; }
-:host(:not([selected])) .label { opacity: 0; scale: 0.8; }
-.label { transform-origin: 50% 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .indicator, .icon-wrapper { transition: translate var(--spring-default-spatial); }
-  .label { transition: opacity var(--spring-fast-effects), scale var(--spring-fast-spatial); }
-}`;
-function navLabelsOnActive() {
-  for (const it of bottomNav.querySelectorAll('m3e-nav-item')) {
-    const root = it.shadowRoot;
-    if (!root || root.querySelector('style[data-mt]')) continue;
-    root.append(h('style', { 'data-mt': '' }, NAV_LABEL_CSS));
-  }
-}
-customElements.whenDefined('m3e-nav-item').then(() => requestAnimationFrame(navLabelsOnActive));
+// The phone bar shows every destination's label, as M3 asks (1–2 words each).
 
 function setNavActive(nav, mode) {
   nav.querySelectorAll('m3e-nav-item').forEach((it) => {
@@ -430,7 +435,7 @@ function timeText(now = Date.now()) {
   if (state.mode === 'stopwatch') return [engine.fmt(Math.floor(engine.stopwatchMs(now) / 1000)), ''];
   // A faint pencil beside the time says it can be changed (CSS, #time.clickable);
   // the keys are spelled out only while editing.
-  const hint = state.mode === 'custom' && timeEdit.open ? 'Enter or ▶ to start · Esc to cancel' : '';
+  const hint = state.mode !== 'custom' || !timeEdit.open ? '' : adding() ? 'Enter to add · Esc to cancel' : 'Enter to set · Esc to cancel';
   return [engine.fmt(engine.remainingSeconds(now)), hint];
 }
 
@@ -461,7 +466,7 @@ function renderTime(now = Date.now()) {
     els.time.classList.toggle('long', t.length > 5 || timeEdit.open);
     els.subline.textContent = sub;
     els.subline.classList.toggle('hint', state.mode === 'custom');
-    els.subline.classList.toggle('held', state.mode === 'custom' && state.running);
+    els.subline.classList.toggle('held', state.mode === 'custom' && state.running && !timeEdit.open);
     document.title = state.running || engine.isDirty() ? `${t} · ${engine.modeLabel()}` : 'Material Timer';
   }
   const value = toSeconds(segments.map((s) => s.text).join(':'));
@@ -715,17 +720,19 @@ function render() {
   els.analogSlot.hidden = !analogOn;
 
   const focusPhase = mode === 'pomodoro' && !state.isBreak;
-  const label =
-    focusPhase && settings.intention
+  const editing = mode === 'custom' && timeEdit.open;
+  const label = focusPhase && settings.intention
       ? `Focus · ${settings.intention}`
       : mode === 'pomodoro' && state.isBreak
         ? `${engine.modeLabel()} · ${durationLabel(state.phaseTotal)}`
         : engine.modeLabel();
   if (modeLabelEl.textContent !== label) modeLabelEl.textContent = label;
-  const chipEditable = (mode === 'custom' && !state.running) || focusPhase;
+  const chipEditable = (mode === 'custom' && !state.running && !editing) || focusPhase;
   modeChip.classList.toggle('editable', chipEditable);
   modeChip.setAttribute('aria-label', mode === 'custom' ? `${state.customName}, rename` : focusPhase ? `${label}, set what you are focusing on` : label);
-  els.chipSlot.hidden = mode === 'clock' || mode === 'stopwatch';
+  // While a timer is set or made, its name is a field in the chip's place.
+  els.chipSlot.hidden = mode === 'clock' || mode === 'stopwatch' || editing;
+  nameSlot.hidden = !editing;
   els.sessions.hidden = mode !== 'pomodoro';
   renderToday();
   els.today.hidden = mode !== 'pomodoro' || !els.today.textContent;
@@ -745,6 +752,9 @@ function render() {
   lapBtn.disabled = !state.running;
   addTimerBtn.hidden = mode !== 'custom';
   addTimerBtn.disabled = state.timers.length >= engine.MAX_TIMERS;
+  // One + on screen: while a timer is set or made it fades, keeping its room.
+  addTimerBtn.classList.toggle('held', editing);
+  addTimerBtn.inert = editing;
   renderLaps();
   renderCards();
   scheduleBackground();
@@ -753,17 +763,20 @@ function render() {
   els.time.classList.toggle('clickable', editable);
   els.time.title = editable ? 'Change the time' : '';
   els.time.tabIndex = editable ? 0 : -1;
-  if (!editable && timeEdit.open) closeTimeEdit();
-  // Reset does nothing on a fresh start, so it shows disabled there.
-  resetBtn.disabled = !(engine.isDirty() || alarmOpen);
+  // Adding a timer edits on the face while its own timer may run underneath.
+  if (timeEdit.open && !(adding() ? mode === 'custom' && !alarmOpen : editable)) closeTimeEdit({ quiet: true });
+  // Reset does nothing on a fresh start, so it shows disabled there. While editing it is Cancel.
+  resetBtn.disabled = !(editing || engine.isDirty() || alarmOpen);
+  resetBtn.setIcon(editing ? 'close' : 'replay');
+  resetBtn.setLabel(editing ? 'Cancel' : 'Reset');
   els.time.setAttribute('role', mode === 'clock' ? 'text' : 'timer');
   els.pendulum.hidden = !(swShown() && swKind() === 'pendulum');
   els.swInd.hidden = !(swShown() && swKind() !== 'pendulum');
   els.waveSlot.hidden = !(useWave() && countdown);
 
-  playBtn.setIcon(state.running ? 'pause-fill' : 'play_arrow-fill');
-  playBtn.setLabel(state.running ? 'Pause' : timeEdit.open ? 'Set the time and start' : 'Start');
-  playBtn.setAttribute('shape', state.running ? 'rounded' : 'square');
+  playBtn.setIcon(editing ? 'check' : state.running ? 'pause-fill' : 'play_arrow-fill');
+  playBtn.setLabel(editing ? (adding() ? 'Done: add the timer' : 'Done: set the time') : state.running ? 'Pause' : 'Start');
+  syncPlayShape();
 
   const cycle = engine.cycleLength();
   if (els.sessions.children.length !== cycle) buildSessionDots();
@@ -785,6 +798,7 @@ function render() {
   renderTime();
   scheduleTick();
   updateFsChrome();
+  syncCalm();
 }
 
 const currentQuery = () =>
@@ -810,55 +824,20 @@ function snack(message, { action, onAction, duration = 4000 } = {}) {
 document.addEventListener('pointerdown', (e) => {
   const sb = e.target.closest?.('m3e-snackbar');
   if (!sb || e.pointerType === 'mouse' || e.button) return;
-  const g = { x: e.clientX, y: e.clientY, on: false, lx: e.clientX, t: e.timeStamp, v: 0 };
-  const move = (m) => {
-    if (m.pointerId !== e.pointerId) return;
-    const dx = m.clientX - g.x;
-    if (!g.on) {
-      if (Math.abs(m.clientY - g.y) > 10) return done();
-      if (Math.abs(dx) < 10) return;
-      g.on = true;
-      g.x = m.clientX;
-      sb.style.transition = 'none';
-    }
-    const d = m.clientX - g.x;
-    g.v = (m.clientX - g.lx) / Math.max(1, m.timeStamp - g.t);
-    g.lx = m.clientX;
-    g.t = m.timeStamp;
-    sb.style.translate = `${d}px 0`;
-    sb.style.opacity = String(Math.max(0, 1 - Math.abs(d) / sb.offsetWidth));
-  };
-  const up = (u) => {
-    if (u.pointerId !== e.pointerId) return;
-    done();
-    if (!g.on) return;
-    const d = u.clientX - g.x;
-    const w = sb.offsetWidth;
-    const from = { translate: sb.style.translate, opacity: sb.style.opacity };
-    if (u.type === 'pointerup' && (Math.abs(d) > w / 3 || (Math.abs(g.v) > 0.6 && Math.sign(g.v) === Math.sign(d)))) {
+  dragDismiss(e, sb, {
+    threshold: 1 / 3,
+    fade: true,
+    onStart: () => (sb.style.transition = 'none'),
+    onCancel: () => (sb.style.transition = ''),
+    onDismiss: () => {
       haptic('tap');
-      sb.animate([from, { translate: `${Math.sign(d || g.v) * w}px 0`, opacity: 0 }], { duration: 150, easing: 'linear', fill: 'forwards' }).finished.then(() => {
-        // m3e removes a closed snackbar on its transitionend: give it its transition back,
-        // and remove it here if that never comes (it is already out of sight).
-        sb.style.transition = '';
-        sb.open = false;
-        setTimeout(() => sb.isConnected && !sb.open && sb.remove(), 500);
-      });
-      return;
-    }
-    sb.style.translate = '';
-    sb.style.opacity = '';
-    sb.style.transition = '';
-    if (!reducedMotion()) sb.animate([from, { translate: '0 0', opacity: 1 }], SPRING.fastSpatial);
-  };
-  const done = () => {
-    document.removeEventListener('pointermove', move, true);
-    document.removeEventListener('pointerup', up, true);
-    document.removeEventListener('pointercancel', up, true);
-  };
-  document.addEventListener('pointermove', move, true);
-  document.addEventListener('pointerup', up, true);
-  document.addEventListener('pointercancel', up, true);
+      // m3e removes a closed snackbar on its transitionend: give it its transition back,
+      // and remove it here if that never comes (it is already out of sight).
+      sb.style.transition = '';
+      sb.open = false;
+      setTimeout(() => sb.isConnected && !sb.open && sb.remove(), 500);
+    },
+  });
 });
 
 async function copyLink() {
@@ -993,7 +972,7 @@ function renderLaps(fresh = false) {
   layoutLaps();
   const first = els.laps.firstElementChild;
   if (fresh && first && !reducedMotion()) {
-    first.animate([{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], { duration: SPRING.defaultSpatial.duration, easing: SPRING.defaultSpatial.easing });
+    first.animate([{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], SPRING.defaultSpatial);
     els.laps.scrollTop = 0;
   }
 }
@@ -1022,9 +1001,16 @@ function doLap() {
 
 const TIMERS_KEY = 'mtTimers';
 let savedTimers = '';
+let leaving = false; // an import (or its undo) is written: nothing more is saved before the reload
 function saveTimers() {
-  if (state.mode !== 'custom') return;
-  const json = JSON.stringify(engine.timersData());
+  if (state.mode !== 'custom' || leaving) return;
+  let data = engine.timersData();
+  // A timer being made is not kept until Done: a reload brings back the list before it.
+  if (timeEdit.draftId) {
+    const timers = data.timers.filter((t) => t.id !== timeEdit.draftId);
+    data = timers.length > 1 ? { activeId: timeEdit.prevId, timers } : { activeId: 0, timers: timers.map((t) => ({ ...t, id: 0 })) };
+  }
+  const json = JSON.stringify(data);
   if (json === savedTimers) return;
   savedTimers = json;
   try {
@@ -1047,47 +1033,76 @@ function afterTimerSwap() {
 }
 
 /**
- * Add timer: the keypad opens titled "New timer", with Add for its main action.
- * Nothing is made until Add; the new timer waits, paused, on its card, and the face
- * keeps the timer it had (running or not).
+ * Add timer: the same way of setting a time as changing the face's timer (the keypad
+ * on touch, the editor in place otherwise). The new timer takes the face, the old one
+ * goes into its card and keeps running, and Done leaves the new one paused.
  */
 function doAddTimer() {
   if (state.mode !== 'custom' || alarmOpen || state.timers.length >= engine.MAX_TIMERS) return;
-  if (timeEdit.open) closeTimeEdit();
+  if (adding()) return commitTimeEdit();
+  if (timeEdit.open) closeTimeEdit({ quiet: true });
   haptic('tap');
-  openKeypad({ add: true });
+  openTimeEntry({ add: true });
 }
 
-function addTimerOf(secs) {
-  const id = engine.addTimer(nextTimerName(), secs, { show: false });
-  if (!id) return;
+/**
+ * From the keypad: a timer of `secs` named `name` takes the face. The old one flies
+ * into its card (running or not) while the typed digits fly to the face.
+ */
+function addTimerOf(secs, name, sources = []) {
+  if (state.timers.length >= engine.MAX_TIMERS) return;
+  const prevName = state.customName;
+  const prevRunning = state.running;
+  const motion = !reducedMotion() && !pip.window();
+  const gTime = motion ? ghost(els.tWrap) : null;
+  const title = visibleEl(els.chipSlot);
+  const gTitle = motion && title ? ghost(title) : null;
+  const madeList = !state.timers.length;
+  const prevId = madeList ? 1 : state.activeId;
+  engine.addTimer(name, secs, { show: true });
+  digits.reset();
+  springFill();
+  scheduleCompletion();
   render();
-  requestAnimationFrame(() => revealCard(id));
-  snack(`Added ${state.timers.find((t) => t.id === id).name} · ${durationLabel(secs)}. Start it from its card.`);
+  const parts = motion ? cardParts(prevId) : null;
+  if (gTime) flyInto(gTime, parts?.time);
+  if (gTitle) flyInto(gTitle, parts?.name);
+  if (motion && title) appear(els.chipSlot);
+  if (madeList) stripEnter();
+  flyDigits(sources);
+  requestAnimationFrame(() => revealCard(state.activeId));
+  snack(`${name} is ready · ${prevName} ${prevRunning ? 'keeps running' : 'is paused'} on its card`);
 }
 
 function showTimer(id) {
   if (id === state.activeId || alarmOpen) return;
-  if (timeEdit.open) closeTimeEdit();
+  if (timeEdit.open) closeTimeEdit({ quiet: true });
   haptic('tap');
   engine.activateTimer(id);
   afterTimerSwap();
 }
 
 function toggleCardTimer(id) {
-  if (id === state.activeId) return toggleRun();
+  if (id === state.activeId) return timeEdit.open ? undefined : toggleRun();
   haptic('tap');
   engine.toggleTimer(id);
   if (engine.otherTimers().some((t) => t.running)) askNotificationPermission();
   render();
 }
 
+/** Removes a timer (with Undo). False if it can't go now: its alarm is ringing. */
 function removeCardTimer(id) {
   const t = state.timers.find((x) => x.id === id);
-  if (!t || (alarmOpen && id === state.activeId)) return;
+  if (!t || (alarmOpen && id === state.activeId)) return false;
+  // The new timer's own card: its × is Cancel.
+  if (id === timeEdit.draftId) {
+    haptic('tap');
+    closeTimeEdit();
+    return true;
+  }
+  if (timeEdit.open) closeTimeEdit({ quiet: true });
   const name = id === state.activeId ? state.customName : t.name;
   const before = engine.timersData();
-  if (timeEdit.open) closeTimeEdit();
   haptic('tap');
   engine.removeTimer(id);
   afterTimerSwap();
@@ -1100,6 +1115,7 @@ function removeCardTimer(id) {
       afterTimerSwap();
     },
   });
+  return true;
 }
 
 // Card timers that run out: one setTimeout each, straight to its end.
@@ -1120,7 +1136,7 @@ function cardTimerDone(id) {
   const t = state.timers.find((x) => x.id === id);
   if (!t || !t.running || state.mode !== 'custom' || alarmOpen || id === state.activeId) return scheduleBackground();
   if (Date.now() < t.endAt - 20) return scheduleBackground();
-  if (timeEdit.open) closeTimeEdit();
+  if (timeEdit.open) closeTimeEdit({ quiet: true });
   engine.activateTimer(id); // the one that ended takes the face; the face's goes to its card
   digits.reset();
   springFill();
@@ -1156,55 +1172,37 @@ function buildCard(id) {
   play.addEventListener('click', () => toggleCardTimer(id));
   const name = h('span', { class: 'tcard__name' });
   const time = h('span', { class: 'tcard__time' });
+  // A timer being made says so in its dial, where its play button would be (it has
+  // nothing to play yet, and Cancel is on the face, so it has no × either).
+  const badge = h('span', { class: 'tcard__new', 'aria-hidden': 'true' }, 'New');
   const main = h('button', { type: 'button', class: 'tcard__main' }, name, time);
   main.addEventListener('click', () => showTimer(id));
   // A compact close (24px, as on an M3 input chip) so the name has room; its touch
   // target is 48px through ::before.
   const close = h('button', { type: 'button', class: 'tcard__close', 'aria-label': 'Remove timer' }, iconEl('close'));
   close.addEventListener('click', () => removeCardTimer(id));
-  const card = h('div', { class: 'tcard', role: 'listitem', 'data-id': id }, h('span', { class: 'tcard__dial' }, ring, play), main, close);
+  const card = h('div', { class: 'tcard', role: 'listitem', 'data-id': id }, h('span', { class: 'tcard__dial' }, ring, play, badge), main, close);
   swipeToRemove(card, id);
   return { card, name, time, prog, play, main, last: '' };
 }
 
-/** A card dragged up past a threshold is removed (touch); it springs back otherwise. */
+/** A card swiped up (touch) flies off and is removed; short of that it springs back. */
 function swipeToRemove(card, id) {
-  let start = null;
   card.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
-    start = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+    if (e.pointerType === 'mouse' || e.button) return;
+    dragDismiss(e, card, {
+      axis: 'up',
+      threshold: 0.6,
+      fade: true,
+      onDismiss: (a) => {
+        if (removeCardTimer(id)) return;
+        // Refused (its alarm is ringing): back in place.
+        a.cancel();
+        card.style.translate = '';
+        card.style.opacity = '';
+      },
+    });
   });
-  card.addEventListener('pointermove', (e) => {
-    if (!start || e.pointerId !== start.id) return;
-    const dy = Math.min(0, e.clientY - start.y);
-    if (!start.on && Math.abs(e.clientX - start.x) > 10) return (start = null); // the row scrolls
-    if (!start.on && dy < -8) {
-      start.on = true;
-      card.setPointerCapture(e.pointerId);
-    }
-    if (start.on) {
-      card.style.transform = `translateY(${dy}px)`;
-      card.style.opacity = String(Math.max(0.2, 1 + dy / 120));
-    }
-  });
-  const end = (e) => {
-    if (!start || e.pointerId !== start.id) return;
-    const dy = e.clientY - start.y;
-    const was = start.on;
-    start = null;
-    if (!was) return;
-    if (dy < -56) {
-      card.style.transform = '';
-      card.style.opacity = '';
-      removeCardTimer(id);
-      return;
-    }
-    card.animate([{ transform: card.style.transform, opacity: card.style.opacity }, { transform: 'none', opacity: 1 }], SPRING.fastSpatial);
-    card.style.transform = '';
-    card.style.opacity = '';
-  };
-  card.addEventListener('pointerup', end);
-  card.addEventListener('pointercancel', end);
 }
 
 // The row scrolls sideways like an M3 carousel: cards have a fixed width, so the
@@ -1243,11 +1241,38 @@ function revealCard(id, smooth = !reducedMotion()) {
   if (to !== null) s.scrollTo({ left: to, behavior: smooth ? 'smooth' : 'auto' });
 }
 
+/**
+ * The strip's room: --strip-h (the cards' row) sizes the room the face keeps for it,
+ * and --snack-lift puts a snackbar 16px above it while it shows (snackbars sat on the
+ * cards). Measured once the layout has settled: the groups glide after a change.
+ */
+let stripMeasure = 0;
+function measureStrip() {
+  const root = document.documentElement;
+  if (els.timerStrip.hidden || pip.window()) return root.style.removeProperty('--snack-lift');
+  const h = els.timerCards.offsetHeight;
+  if (h) root.style.setProperty('--strip-h', `${h}px`);
+  const top = els.timerStrip.getBoundingClientRect().top;
+  root.style.setProperty('--snack-lift', `${Math.max(0, Math.round(window.innerHeight - top + 16))}px`);
+}
+function syncStripRoom() {
+  requestAnimationFrame(measureStrip);
+  clearTimeout(stripMeasure);
+  stripMeasure = setTimeout(measureStrip, SPRING.defaultSpatial.duration + 50);
+}
+new ResizeObserver(syncStripRoom).observe(els.timerCards);
+window.addEventListener('resize', syncStripRoom);
+
 let shownActive = 0;
+let stripWasShown = false;
 function renderCards() {
   const show = state.mode === 'custom' && state.timers.length > 1;
   els.timerStrip.hidden = !show;
   els.face.classList.toggle('cards-on', show);
+  if (show !== stripWasShown) {
+    stripWasShown = show;
+    syncStripRoom();
+  }
   if (!show) {
     clearInterval(cardTicker);
     cardTicker = null;
@@ -1283,19 +1308,27 @@ function updateCards(now = Date.now()) {
     const c = cardEls.get(t.id);
     if (!c) continue;
     const v = engine.timerView(t, now);
+    // The face's timer, while it is set or made, shows what the editor holds.
+    if (v.active && timeEdit.open) {
+      v.name = editName();
+      v.left = v.dur = fieldSecs();
+    }
     const ended = !v.running && v.left === 0;
-    const key = `${v.name}|${v.left}|${v.running}|${v.active}|${v.dur}`;
+    const draft = t.id === timeEdit.draftId;
+    const key = `${v.name}|${v.left}|${v.running}|${v.active}|${v.dur}|${draft}`;
     if (key === c.last) continue;
     c.last = key;
     c.card.classList.toggle('active', v.active);
+    c.card.classList.toggle('draft', draft);
+    c.play.disabled = draft;
     c.card.classList.toggle('running', v.running);
     c.name.textContent = v.name;
     c.time.textContent = engine.fmt(v.left);
     const p = v.dur > 0 ? 1 - v.left / v.dur : 0;
     c.prog.setAttribute('stroke-dashoffset', (RING_C * (1 - p)).toFixed(2));
     c.play.setIcon(v.running ? 'pause-fill' : ended ? 'replay' : 'play_arrow-fill');
-    c.play.setLabel(`${v.running ? 'Pause' : 'Start'} ${v.name}`);
-    c.main.setAttribute('aria-label', `${v.name}, ${engine.fmt(v.left)} left${v.running ? ', running' : ''}${v.active ? ', on the face' : ', show on the face'}`);
+    c.play.setLabel(`${v.running ? 'Pause' : ended ? 'Restart' : 'Start'} ${v.name}`);
+    c.main.setAttribute('aria-label', `${v.name}, ${engine.fmt(v.left)} left${draft ? ', new' : ''}${v.running ? ', running' : ''}${v.active ? ', on the face' : ', show on the face'}`);
     c.main.setAttribute('aria-current', v.active ? 'true' : 'false');
   }
 }
@@ -1546,14 +1579,9 @@ function makeDialog({ title, content, actions, cls }) {
 // top-level destinations.
 // ---------------------------------------------------------------------------
 
-const insights = createInsights({ makeDialog, snack });
+const insights = createInsights({ makeDialog, snack, textField });
 els.stage.append(insights.element);
 closesOnBack(insights.element, () => closeInsights());
-
-function fadeIn(el) {
-  if (reducedMotion()) return;
-  el.animate([{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: SPRING.defaultEffects.easing });
-}
 
 function openInsights() {
   if (insightsOn) return render();
@@ -1624,23 +1652,21 @@ async function trySwitchMode(mode) {
   executeModeSwitch(mode);
 }
 
-/** With `instant`, the caller animates the face itself (a swipe's slide). */
+/**
+ * Switches mode with M3's fade through (a top-level destination). With `instant`, the
+ * caller animates the face itself (a swipe's slide). Resolves once the new mode shows.
+ */
 function executeModeSwitch(mode, { instant = false } = {}) {
   stopAlarm(false);
   engine.setMode(mode);
   set('lastMode', mode);
   scheduleCompletion();
-  if (instant) {
-    digits.reset();
-    render();
-    return;
-  }
-  els.face.classList.add('switching');
-  setTimeout(() => {
+  const show = () => {
     digits.reset(); // the new mode's digits appear, they do not roll in
     render(); // the face is faded out: the fill is placed, not animated
-    els.face.classList.remove('switching');
-  }, 120);
+  };
+  if (instant) return Promise.resolve(show());
+  return fadeThrough(els.inner, show);
 }
 
 // ---------------------------------------------------------------------------
@@ -1652,10 +1678,13 @@ let keypadVal = '';
 const keypadDisplay = h('div', { class: 'keypad__display', 'aria-live': 'polite' });
 const keypadGrid = h('div', { class: 'keypad__grid' });
 const keypadCancel = button('Cancel', { variant: 'text', size: 'medium', onClick: () => (haptic('tap'), keypadSheet.hide()) });
-const keypadStart = button('Start', { variant: 'filled', size: 'medium', iconName: 'play_arrow-fill', onClick: () => commitKeypad() });
-let keypadAdding = false; // opened by Add timer: its action adds a paused timer
+const keypadStart = button('Done', { variant: 'filled', size: 'medium', iconName: 'check', onClick: () => commitKeypad() });
+let keypadAdding = false; // opened by Add timer: Done makes a new timer
 const keypadTitle = h('h2', { slot: 'header', class: 'sheet-title' }, 'Set timer');
-const keypad = h('div', { class: 'keypad' }, keypadDisplay, keypadGrid, h('div', { class: 'keypad__actions' }, keypadCancel, keypadStart));
+// The same name field as the editor on the face. Enter only closes the keyboard.
+const kpName = textField('Name', 32); // keeps the dialog field's 8px top: its floating label sits above it
+kpName.input.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), kpName.input.blur()));
+const keypad = h('div', { class: 'keypad' }, kpName.field, keypadDisplay, keypadGrid, h('div', { class: 'keypad__actions' }, keypadCancel, keypadStart));
 
 ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'back'].forEach((k) => {
   const b =
@@ -1699,9 +1728,11 @@ const keypadOpen = () => !!keypadSheet.open;
 
 function openKeypad({ add = false } = {}) {
   if (state.running && !add) return;
+  if (add && state.timers.length >= engine.MAX_TIMERS) return;
   keypadAdding = add;
+  // Laid out the same for both: the name, the keys, Cancel and Done.
   keypadTitle.textContent = add ? 'New timer' : 'Set timer';
-  keypadStart.replaceChildren(iconEl(add ? 'add' : 'play_arrow-fill', 'icon'), add ? 'Add' : 'Start');
+  kpName.input.value = add ? nextTimerName() : state.customName;
   keypadVal = '';
   renderKeypad();
   keypadSheet.show();
@@ -1712,14 +1743,12 @@ function commitKeypad() {
   const secs = parseInt(p.slice(0, 2), 10) * 3600 + parseInt(p.slice(2, 4), 10) * 60 + parseInt(p.slice(4, 6), 10);
   if (secs <= 0) return;
   haptic('confirm');
-  if (keypadAdding) {
-    keypadSheet.hide();
-    return addTimerOf(secs);
-  }
+  const name = kpName.input.value.trim();
   // The digits fly from the keypad to the face (one motion), while the sheet closes.
   const sources = [...keypadDisplay.querySelectorAll('.kd')].map((el) => ({ el, rect: el.getBoundingClientRect(), on: el.classList.contains('on') }));
   keypadSheet.hide();
-  applyTime(secs);
+  if (keypadAdding) return addTimerOf(secs, name || nextTimerName(), sources);
+  setTimer(secs, name || state.customName);
   flyDigits(sources);
 }
 
@@ -1783,7 +1812,7 @@ function flyDigits(sources) {
     const st = getComputedStyle(s.el);
     clone.style.cssText = `left:${s.rect.left}px;top:${s.rect.top}px;font-size:${st.fontSize};color:${st.color};line-height:${s.rect.height}px`;
     layer.append(clone);
-    anims.push(clone.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(0.6)' }], { duration: 200, fill: 'forwards' }));
+    anims.push(clone.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(0.6)' }], { ...SPRING.fastEffects, fill: 'forwards' }));
   }
   // The face's own digits wait under the clones; its colon and units fade in as the
   // digits arrive, so the time is whole the moment they land.
@@ -1795,16 +1824,12 @@ function flyDigits(sources) {
   });
 }
 
-/** Sets the timer to `secs` and starts it. */
-function applyTime(secs) {
-  setCustom(secs);
-  springFill();
-  digits.reset();
-  startRun();
-}
-
-// In-place editor: HH : MM : SS. Two digits fill a field and move to the next one.
-const timeEdit = { open: false, field: 0, typed: '' };
+// In-place editor: a name, then HH : MM : SS. Two digits fill a field and move to the
+// next one. mode 'edit' changes the face's timer; 'add' makes a new one, which takes
+// the face while it is made (draftId; prevId is the one that went to its card, and
+// madeList whether that made the list of timers). Both end with Cancel or Done.
+const timeEdit = { open: false, field: 0, typed: '', mode: 'edit', name: '', draftId: 0, prevId: 0, madeList: false };
+const adding = () => timeEdit.open && timeEdit.mode === 'add';
 const editEl = h('span', { class: 't-edit' });
 const FIELDS = ['Hours', 'Minutes', 'Seconds'].map((name) => h('input', { type: 'text', inputmode: 'numeric', maxlength: 2, autocomplete: 'off', 'aria-label': name }));
 FIELDS.forEach((input, i) => {
@@ -1854,17 +1879,38 @@ FIELDS.forEach((input, i) => {
     { passive: false },
   );
 });
-editEl.addEventListener('focusout', (e) => {
-  if (!timeEdit.open || editEl.contains(e.relatedTarget)) return;
-  // Clicking elsewhere cancels; a moment's grace lets Enter or a field change land.
+els.time.append(editEl);
+
+// The editor's name: an M3 outlined field in the chip's place while a timer is set or
+// made. Enter is Done and Esc is Cancel, as in the time fields.
+const nameBox = textField('Name', 32);
+const nameSlot = h('div', { id: 'name-slot', hidden: true }, nameBox.field);
+els.chipSlot.after(nameSlot);
+nameBox.input.addEventListener('input', () => updateCards());
+nameBox.input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    commitTimeEdit();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeTimeEdit();
+  }
+});
+
+// The editor is the name, the fields, Cancel and Done, and Presets (which fill it).
+// Focus leaving all of them cancels; a moment's grace lets Enter or a field change land.
+const inEditor = (n) => !!n && [nameSlot, els.time, resetBtn, playBtn, presetsBtn, presetsMenu].some((p) => p.contains(n));
+function onEditorFocusOut(e) {
+  if (!timeEdit.open || inEditor(e.relatedTarget)) return;
   const doc = editEl.ownerDocument;
-  const check = () => timerWindow().setTimeout(() => timeEdit.open && !editEl.contains(doc.activeElement) && closeTimeEdit(), 0);
+  const check = () => timerWindow().setTimeout(() => timeEdit.open && !inEditor(doc.activeElement) && closeTimeEdit(), 0);
   // A press: wait for its click. Closing shrinks the time and moves the chips below,
   // so closing on the press made a click on "Custom…" or a preset miss.
   if (pointerHeld) doc.addEventListener('pointerup', check, { once: true, capture: true });
   else check();
-});
-els.time.append(editEl);
+}
+for (const p of [nameSlot, editEl, resetBtn, playBtn, presetsBtn, presetsMenu]) p.addEventListener('focusout', onEditorFocusOut);
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -1875,44 +1921,242 @@ function focusField(i) {
 function setField(i, value) {
   const max = i === 0 ? 99 : 59;
   FIELDS[i].value = pad2(Math.max(0, Math.min(max, value)));
+  if (timeEdit.open) updateCards(); // the card mirrors the editor
 }
 
-function openTimeEdit() {
-  if (state.running || state.mode !== 'custom') return;
-  if (timeEdit.open) return focusField(timeEdit.field); // already editing: stay, keep the field
+/** The editor's time, in seconds. */
+function fieldSecs() {
+  const [hh, m, sec] = FIELDS.map((f) => parseInt(f.value, 10) || 0);
+  return hh * 3600 + m * 60 + sec;
+}
+/** The name typed in the editor (the timer's own, or the new one's, when left empty). */
+const editName = () => nameBox.input.value.trim() || timeEdit.name;
 
-  const d = state.customDur;
-  setField(0, Math.floor(d / 3600));
-  setField(1, Math.floor((d % 3600) / 60));
-  setField(2, d % 60);
-  timeEdit.open = true;
-  els.time.classList.add('editing');
-  playBtn.setLabel('Set the time and start');
-  renderTime();
+/** A card's name and time, to fly into or out of. */
+function cardParts(id) {
+  const c = cardEls.get(id);
+  if (!c || els.timerStrip.hidden) return null;
+  c.card.getAnimations().forEach((a) => a.cancel()); // its entrance scale would skew the measure
+  return { time: c.time, name: c.name };
+}
+const visibleEl = (el) => (el && !el.hidden && el.getClientRects().length ? el : null);
+
+/** A snapshot fades out where it is (the first half of a fade through). */
+function fadeGhost(g) {
+  g.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_THROUGH.out, easing: SPRING.fastEffects.easing, fill: 'forwards' }).finished.finally(() => g.layer.remove());
+}
+
+/**
+ * A snapshot shrinks into `target` (a card's name or time) on default spatial,
+ * fading as it lands while the target fades in: the timer visibly goes into its card.
+ */
+function flyInto(g, target) {
+  const tr = target?.getBoundingClientRect();
+  if (!tr || !tr.width) return fadeGhost(g);
+  const r = g.rect;
+  const k = tr.height / r.height;
+  const dx = tr.left - r.left;
+  const dy = tr.top + (tr.height - r.height * k) / 2 - r.top;
+  const t = SPRING.defaultSpatial;
+  g.node.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${k})` }], { duration: t.duration, easing: t.easing, fill: 'forwards' });
+  g.node.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }], { duration: t.duration, fill: 'forwards' }).finished.finally(() => g.layer.remove());
+  target.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], { duration: t.duration });
+}
+
+/** `el` grows out of `from` (a card's rect) into its place: the timer comes out of its card. */
+function flyOutOf(el, from, to) {
+  if (!from || !to?.width) return appear(el);
+  const k = from.height / to.height;
+  const dx = from.left - to.left;
+  const dy = from.top + (from.height - to.height * k) / 2 - to.top;
+  const t = SPRING.defaultSpatial;
+  el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], { duration: t.duration, easing: t.easing });
+  el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }], { duration: t.duration });
+}
+
+/** The second half of a fade through: in from 92%, after the old form is gone. */
+function appear(el) {
+  el.animate([{ opacity: 0, transform: 'scale(0.92)' }, { opacity: 1, transform: 'none' }], { duration: FADE_THROUGH.in, delay: FADE_THROUGH.out, easing: SPRING.defaultEffects.easing, fill: 'backwards' });
+}
+
+/** The strip comes up into view (the first time there are two timers). */
+function stripEnter() {
+  if (reducedMotion() || els.timerStrip.hidden) return;
+  const t = SPRING.defaultSpatial;
+  els.timerStrip.animate([{ translate: '0 16px' }, { translate: '0 0' }], { duration: t.duration, easing: t.easing, composite: 'add' });
+  els.timerStrip.animate([{ opacity: 0 }, { opacity: 1 }], SPRING.defaultEffects);
+}
+
+/**
+ * The time changes form (digits ↔ editor) as an M3 fade through. Snapshots of the old
+ * form (the digits or the fields in their frame, and the chip or the name field) fade
+ * out where they were (90 ms) while the new form fades in from 92% after them (210 ms).
+ * The size changes at once, under the fade, and the groups above and below glide to
+ * their new places. The edit frame, the line under the time and the controls' icons
+ * change on the same clock, so nothing switches a frame early. The fields are live at
+ * once, so typing straight after the click lands.
+ *   flyTo(): { time, name } elements the old form flies into (its card) instead.
+ *   flyFrom: { time, name } rects the new form comes out of (its card) instead.
+ */
+function swapTime(change, { flyTo, flyFrom } = {}) {
+  const doc = els.time.ownerDocument;
+  if (reducedMotion() || doc.hidden) return change();
+  const wasEditing = els.time.classList.contains('editing');
+  const gTime = ghost(wasEditing ? editEl : els.tWrap, wasEditing ? els.time : null);
+  const oldTitle = visibleEl(wasEditing ? nameSlot : els.chipSlot);
+  const gTitle = oldTitle ? ghost(oldTitle) : null;
+  const oldSub = els.subline.textContent;
+  const gSub = oldSub ? ghost(els.subline) : null;
+  let targets = null;
+  let newTitle = null;
+  let titleRect = null;
+  let timeRect = null;
+  els.time.classList.add('no-size-anim');
+  flip([els.faceTop, els.faceBottom], () => {
+    change();
+    getComputedStyle(els.time).fontSize; // the new size, without its transition
+    // Measured before the groups start gliding, so the flights aim where things end up.
+    targets = flyTo?.() || null;
+    newTitle = visibleEl(timeEdit.open ? nameSlot : els.chipSlot);
+    titleRect = newTitle?.getBoundingClientRect();
+    timeRect = els.tMove.getBoundingClientRect();
+  });
+  els.time.classList.remove('no-size-anim');
+  const editing = els.time.classList.contains('editing');
+  const newTime = editing ? editEl : els.tMove;
+  newTime.getAnimations().forEach((a) => a.cancel());
+
+  if (targets) {
+    flyInto(gTime, targets.time);
+    if (gTitle) flyInto(gTitle, targets.name);
+  } else {
+    fadeGhost(gTime);
+    if (gTitle) fadeGhost(gTitle);
+  }
+  if (gSub) fadeGhost(gSub);
+
+  if (flyFrom && !editing) {
+    flyOutOf(els.tMove, flyFrom.time, timeRect);
+    if (newTitle) flyOutOf(newTitle, flyFrom.name, titleRect);
+  } else {
+    appear(newTime);
+    if (newTitle) appear(newTitle);
+  }
+  if (els.subline.textContent) appear(els.subline);
+  // The frame belongs to the fields: it fades in with them, never empty.
+  if (editing) els.time.animate([{ outlineColor: 'transparent' }, { outlineColor: getComputedStyle(els.time).outlineColor }], { duration: FADE_THROUGH.in, delay: FADE_THROUGH.out, easing: SPRING.defaultEffects.easing, fill: 'backwards' });
+}
+
+/**
+ * Opens the editor on the face. `add`: a new timer takes the face. The timer that was
+ * there goes into its card (it flies there, and keeps running if it ran), a card for
+ * the new one comes in marked New, and the face edits the new one: its name, then its
+ * time (the old one's length to start from). Done keeps it, paused; Cancel brings the
+ * old one back out of its card.
+ */
+function openTimeEdit({ add = false } = {}) {
+  if (state.mode !== 'custom' || alarmOpen || (state.running && !add)) return;
+  if (timeEdit.open) return focusField(timeEdit.field); // already editing: stay, keep the field
+  if (add && state.timers.length >= engine.MAX_TIMERS) return;
+  const d = add ? state.customDur || 300 : state.customDur;
+  const name = add ? nextTimerName() : state.customName;
+  let madeList = false;
+  swapTime(
+    () => {
+      if (add) {
+        madeList = !state.timers.length;
+        const prevId = madeList ? 1 : state.activeId;
+        const id = engine.addTimer(name, d, { show: true }); // the old one goes to its card, running or not
+        Object.assign(timeEdit, { draftId: id, prevId, madeList });
+        digits.reset();
+        springFill();
+        scheduleCompletion();
+      }
+      setField(0, Math.floor(d / 3600));
+      setField(1, Math.floor((d % 3600) / 60));
+      setField(2, d % 60);
+      nameBox.input.value = name;
+      timeEdit.open = true;
+      timeEdit.mode = add ? 'add' : 'edit';
+      timeEdit.name = name;
+      els.time.classList.add('editing');
+      render();
+    },
+    add ? { flyTo: () => cardParts(timeEdit.prevId) } : {},
+  );
+  if (madeList) stripEnter();
+  if (add) requestAnimationFrame(() => revealCard(timeEdit.draftId));
   focusField(0);
   FIELDS[0].select();
 }
 
-function closeTimeEdit() {
-  if (!timeEdit.open) return;
-  timeEdit.open = false;
-  els.time.classList.remove('editing');
-  playBtn.setLabel('Start');
-  if (editEl.contains(editEl.ownerDocument.activeElement)) els.time.focus({ preventScroll: true });
-  renderTime();
+/** A timer being made goes: the old one takes the face again (no motion here). */
+function discardDraft() {
+  const { draftId, prevId } = timeEdit;
+  Object.assign(timeEdit, { draftId: 0, prevId: 0, madeList: false });
+  if (!draftId || !state.timers.some((t) => t.id === draftId)) return;
+  if (state.activeId === draftId && state.timers.some((t) => t.id === prevId)) engine.activateTimer(prevId);
+  engine.removeTimer(draftId); // back to one timer, the list empties
+  digits.reset();
+  springFill();
+  scheduleCompletion();
 }
 
+/**
+ * Cancel: back to the digits. Making a timer, the new one goes and the old one comes
+ * back out of its card. `quiet`: no motion (from render(), a mode switch, an alarm).
+ */
+function closeTimeEdit({ quiet = false } = {}) {
+  if (!timeEdit.open) return;
+  const add = timeEdit.mode === 'add';
+  const moving = add && !quiet && !reducedMotion() && !els.time.ownerDocument.hidden;
+  const parts = moving ? cardParts(timeEdit.prevId) : null;
+  const from = parts ? { time: parts.time.getBoundingClientRect(), name: parts.name.getBoundingClientRect() } : null;
+  const stripGhost = moving && timeEdit.madeList && !els.timerStrip.hidden ? ghost(els.timerStrip) : null;
+  const close = () => {
+    if (add) discardDraft();
+    timeEdit.open = false;
+    timeEdit.mode = 'edit';
+    els.time.classList.remove('editing');
+    if (inEditor(editEl.ownerDocument.activeElement)) els.time.focus({ preventScroll: true });
+    if (!quiet) render();
+    else if (add) queueMicrotask(render); // the face changed timer under render()
+    else renderTime();
+  };
+  if (quiet) close();
+  else swapTime(close, from ? { flyFrom: from } : {});
+  if (stripGhost) stripGhost.node.animate([{ opacity: 1 }, { opacity: 0 }], { ...SPRING.fastEffects, fill: 'forwards' }).finished.finally(() => stripGhost.layer.remove());
+}
+
+/** Sets the face's timer: its length and name, paused at the start. Nothing starts. */
+function setTimer(secs, name) {
+  setCustom(secs, name);
+  digits.reset();
+  springFill();
+  scheduleCompletion();
+  render();
+}
+
+/** Done: keeps the time and name. A new timer stays on the face, paused. */
 function commitTimeEdit() {
-  const [hh, m, sec] = FIELDS.map((f) => parseInt(f.value, 10) || 0);
-  const secs = hh * 3600 + m * 60 + sec;
+  const secs = fieldSecs();
   if (secs <= 0) {
     bounce(editEl);
     return;
   }
-  timeEdit.open = false;
-  els.time.classList.remove('editing');
   haptic('confirm');
-  applyTime(secs);
+  const add = adding();
+  const name = editName() || 'Custom Timer';
+  const prev = add ? state.timers.find((t) => t.id === timeEdit.prevId) : null;
+  swapTime(() => {
+    timeEdit.open = false;
+    timeEdit.mode = 'edit';
+    Object.assign(timeEdit, { draftId: 0, prevId: 0, madeList: false }); // the new timer is a timer now
+    if (inEditor(editEl.ownerDocument.activeElement)) els.time.focus({ preventScroll: true });
+    els.time.classList.remove('editing');
+    setTimer(secs, name);
+  });
+  if (prev) snack(`${name} is ready · ${prev.name} ${prev.running ? 'keeps running' : 'is paused'} on its card`);
 }
 
 function onEditKey(e) {
@@ -1920,7 +2164,7 @@ function onEditKey(e) {
   const k = e.key;
   // Tab moves between the fields; browser shortcuts (reload, close…) keep working.
   if (k === 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
-  const handled = /^[0-9:.]$/.test(k) || ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(k);
+  const handled = /^[0-9:.+]$/.test(k) || ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(k);
   if (!handled && k.length > 1) return; // F5, Home…
   e.preventDefault(); // letters and the keys below do not reach the field itself
   e.stopPropagation();
@@ -1943,15 +2187,19 @@ function onEditKey(e) {
     setField(i, (parseInt(FIELDS[i].value, 10) || 0) + (k === 'ArrowUp' ? 1 : -1));
     timeEdit.typed = '';
     FIELDS[i].select();
-  } else if (k === 'Enter') commitTimeEdit();
+  } else if (k === 'Enter' || (k === '+' && adding())) commitTimeEdit();
   else if (k === 'Escape') closeTimeEdit();
 }
 
-/** Opens the way of setting the time that suits the last input: keypad for touch. */
-function openTimeEntry() {
-  if (state.running) return;
-  if (lastInput === 'touch') openKeypad();
-  else openTimeEdit();
+/**
+ * Opens the way of setting a time that suits the last input: the keypad for touch,
+ * the editor in place otherwise. The same for changing the face's timer and for
+ * making one (`add`), so both feel the same.
+ */
+function openTimeEntry({ add = false } = {}) {
+  if (state.running && !add) return;
+  if (lastInput === 'touch') openKeypad({ add });
+  else openTimeEdit({ add });
 }
 
 els.time.addEventListener('click', (e) => {
@@ -1972,20 +2220,18 @@ els.time.addEventListener('keydown', (e) => {
 // Fidgets: pressing the digits or the dial squeezes them; letting go springs back.
 // ---------------------------------------------------------------------------
 
-const BOUNCY =
-  'linear(0, 0.06, 0.212, 0.415, 0.634, 0.839, 1.011, 1.138, 1.217, 1.251, 1.248, 1.217, 1.17, 1.115, 1.061, 1.013, 0.976, 0.952, 0.938, 0.936, 0.941, 0.952, 0.965, 0.979, 0.992, 1.003, 1.01, 1.015, 1.016, 1.016, 1.013, 1.01, 1.007, 1.003, 1, 0.998, 1)';
-
+// Both ways on the fast spatial spring, as an M3 button's press is.
 function squeeze(el) {
   if (reducedMotion()) return;
   el.getAnimations().forEach((a) => a.cancel());
-  el.animate([{ transform: 'scale(1)' }, { transform: 'scale(0.93)' }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
+  el.animate([{ transform: 'scale(1)' }, { transform: 'scale(0.93)' }], { ...SPRING.fastSpatial, fill: 'forwards' });
 }
 
 function release(el) {
   if (reducedMotion()) return;
   const from = el.ownerDocument.defaultView.getComputedStyle(el).transform;
   el.getAnimations().forEach((a) => a.cancel());
-  el.animate([{ transform: from === 'none' ? 'scale(0.93)' : from }, { transform: 'scale(1)' }], { duration: 950, easing: BOUNCY });
+  el.animate([{ transform: from === 'none' ? 'scale(0.93)' : from }, { transform: 'scale(1)' }], SPRING.fastSpatial);
 }
 
 /** A squeeze and release in one, for a refusal (an empty time) or a key press. */
@@ -1995,13 +2241,14 @@ function bounce(el) {
 }
 
 // Two clicks per press, like a physical button: one going down, a fainter one
-// as the spring rebounds past its rest (the BOUNCY curve peaks about 230 ms in).
-const REBOUND_MS = 230;
+// as the spring rebounds past its rest (at the fast spatial spring's peak).
+const REBOUND_MS = springPeak(SPRING.fastSpatial);
 
 function fidget(target, moving) {
   let pressed = false;
   target.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || timeEdit.open) return;
+    // Not when the press opens the editor: the fade through is the feedback there.
+    if (e.button !== 0 || timeEdit.open || (target === els.time && els.time.classList.contains('clickable'))) return;
     pressed = true;
     haptic('tick');
     squeeze(moving());
@@ -2140,7 +2387,7 @@ function swipeModes() {
     inner.style.opacity = '';
     // In, in the same frame the old mode ends.
     const enter = inner.animate([{ transform: `translateX(${dir * shift * 0.6}px)` }, { transform: 'none' }], SPRING.defaultSpatial);
-    inner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: SPRING.fastEffects.easing });
+    inner.animate([{ opacity: 0 }, { opacity: 1 }], SPRING.fastEffects);
     out.cancel();
     await enter.finished.catch(() => {});
     inner.style.transition = '';
@@ -2198,7 +2445,7 @@ function saveName() {
 function openRename() {
   haptic('tap');
   rename.input.value = state.customName === 'Custom Timer' ? '' : state.customName;
-  renameDialog.show().then(() => rename.input.focus());
+  renameDialog.show().then(() => requestAnimationFrame(() => rename.input.focus())); // the native <dialog> opens a frame later
 }
 
 // Focus intention: what this focus time is for, shown on the chip ("Focus · Writing").
@@ -2224,11 +2471,11 @@ intention.input.addEventListener('keydown', (e) => {
 function openIntention() {
   haptic('tap');
   intention.input.value = settings.intention || '';
-  intentionDialog.show().then(() => intention.input.focus());
+  intentionDialog.show().then(() => requestAnimationFrame(() => intention.input.focus()));
 }
 
 // ---------------------------------------------------------------------------
-// Settings: a bottom sheet on compact windows, a modal side sheet otherwise
+// Settings: a full-screen page on compact windows, a modal side sheet otherwise
 // ---------------------------------------------------------------------------
 
 let deferredInstall = null;
@@ -2243,17 +2490,24 @@ const SETTINGS_PAGES = [
   { id: 'general', label: 'General', icon: 'tune', note: 'Appearance, night light, screen and touch' },
   ...MODES.map((m) => ({ id: m.id, label: m.label, icon: m.icon, note: { clock: 'Face, time and date, ticking', pomodoro: 'Lengths, between phases, alarm', custom: 'Quick timers, alarm', stopwatch: 'Indicator' }[m.id] })),
   { id: 'insights', label: 'Insights', icon: 'bar_chart', note: 'Short sessions, history' },
+  { id: 'data', label: 'Your data', icon: 'database', note: 'Export and import, to carry on on another device' },
 ];
 const panels = {};
 const pageLinks = {};
-const settingsHome = h('div', { class: 'settings__home settings__group', role: 'list', 'aria-label': 'Settings sections' });
+const settingsHome = h('div', { class: 'settings__home settings__group', role: 'group', 'aria-label': 'Settings sections' });
 for (const p of SETTINGS_PAGES) {
   panels[p.id] = h('section', { class: 'settings__page', 'data-page': p.id, 'aria-label': p.label, hidden: true });
+  // Named by its headline and described by its note, so a screen reader says "General,
+  // button" and then what it holds, not one run-on name.
+  const label = labelText(p.label, p.note);
+  const [head, note] = label.children;
+  head.id = `settings-link-${p.id}`;
+  note.id = `settings-link-${p.id}-note`;
   const link = h(
     'button',
-    { type: 'button', class: 'settings__item settings__link', role: 'listitem' },
+    { type: 'button', class: 'settings__item settings__link', 'aria-labelledby': head.id, 'aria-describedby': note.id },
     h('span', { class: 'settings__link-icon' }, iconEl(p.icon)),
-    labelText(p.label, p.note),
+    label,
     iconEl('chevron_right'),
   );
   link.addEventListener('click', () => (haptic('tap'), showSettingsPage(p.id)));
@@ -2264,7 +2518,7 @@ const settingsVersion = h('p', { class: 'settings__version' }, `Material Timer $
 const settingsHomeWrap = h('div', { class: 'settings__page settings__page--home', 'data-page': 'home' }, settingsHome, settingsVersion);
 const settingsEl = h('div', { class: 'settings' }, settingsHomeWrap, ...Object.values(panels));
 
-/** A titled group of settings in a tab: a segmented list. `note` explains a shared group. */
+/** A titled group of settings on a page: a segmented list. `note` explains a shared group. */
 function group(panel, title, note) {
   const list = h('div', { class: 'settings__group', role: 'group', 'aria-label': title });
   const g = h('section', { class: 'settings__section' }, h('h3', { class: 'settings__title' }, title, note ? h('span', { class: 'settings__shared' }, note) : null), list);
@@ -2319,8 +2573,22 @@ function choiceBlock(parent, label, key, options, onPick) {
 }
 
 const optionLists = [];
-/** Four or more options: one list item each, the chosen one checked (M3 single-select list). */
-function optionList(parent, label, key, options, onPick) {
+/** Another segmented list in the same section, after `after` (a list). */
+function subList(after) {
+  const l = h('div', { class: 'settings__group', role: 'group', 'aria-label': after.getAttribute('aria-label') });
+  after.after(l);
+  return l;
+}
+
+/**
+ * Four or more options: one list item each, the chosen one checked (M3 single-select
+ * list). The radios fill `list` if it is still empty, or get a list of their own after
+ * it, so a radiogroup holds only radios (no switch or slider). Returns their list.
+ */
+function optionList(list, label, key, options, onPick) {
+  const parent = list.children.length ? subList(list) : list;
+  parent.setAttribute('role', 'radiogroup');
+  parent.setAttribute('aria-label', label);
   const items = options.map((o) => {
     const it = h('button', { type: 'button', class: 'settings__item settings__option', role: 'radio', 'data-value': o.value }, labelText(o.text, o.note), iconEl('check'));
     it.addEventListener('click', () => {
@@ -2345,10 +2613,8 @@ function optionList(parent, label, key, options, onPick) {
       it.setAttribute('aria-checked', String(on));
       it.tabIndex = on ? 0 : -1;
     });
-  parent.setAttribute('role', 'radiogroup');
-  parent.setAttribute('aria-label', label);
   optionLists.push(sync);
-  return items;
+  return parent;
 }
 
 const sliders = []; // every slider, re-synced when the settings open
@@ -2435,6 +2701,7 @@ const psBlock = sliderBlock(deviceGroup, 'powerSaveMinutes', { min: 1, max: 30, 
 if (hapticsAvailable && touchOnly.matches) switchRow(deviceGroup, 'Vibration', 'haptics', 'A light tap when you press, drag or swipe');
 const NOTIFY_NOTE = "When a timer ends while Material Timer isn't in front";
 const notifyRow = notifySupported ? switchRow(deviceGroup, 'Notifications', 'notify', NOTIFY_NOTE) : null;
+switchRow(deviceGroup, 'Fade the controls while running', 'calmControls', 'So the time has your attention. They come back when you move, tap or press a key');
 
 const appGroup = group('general', 'App');
 const installBtn = button('Install', { variant: 'filled', size: 'small', iconName: 'install_desktop' });
@@ -2466,6 +2733,92 @@ const clearHistoryDialog = makeDialog({
     },
   ],
 });
+
+// ---- Your data: export and import (backup.js), a section of its own ---------------
+
+// One JSON file with the settings, the Insights history and the timers, to carry on
+// on another device. An import merges the history with this device's or replaces it
+// (the user chooses in the dialog); the page then reloads, with Undo in a snackbar.
+const dataGroup = group('data', 'Export and import');
+row(dataGroup, 'Export data', button('Export', { variant: 'tonal', size: 'small', iconName: 'download', onClick: exportData }), 'Settings, Insights history and timers, in one file');
+const importInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+document.body.append(importInput);
+row(dataGroup, 'Import data', button('Import', { variant: 'tonal', size: 'small', iconName: 'upload', onClick: () => (haptic('tap'), (importInput.value = ''), importInput.click()) }), 'From a file exported on this or another device');
+
+function exportData() {
+  haptic('confirm');
+  saveTimers();
+  const data = backup.backup(APP_VERSION);
+  backup.download(data);
+  const n = data.history.log.length;
+  snack(`Exported ${n} ${n === 1 ? 'session' : 'sessions'}, your settings and timers`);
+}
+
+let importing = null; // { data, summary } of the file being imported
+let importMode = 'merge';
+// An import reloads the app: not while anything runs or rings.
+const importBlocked = () => state.running || alarmOpen || state.timers.some((t) => t.running);
+const importText = h('p', { class: 'dialog-text' });
+const importBusy = h('p', { class: 'dialog-text import-busy' }, 'Stop your timers first: importing reloads the app.');
+const importChoice = choiceGroup('What happens to this device’s history', [
+  { value: 'merge', text: 'Merge' },
+  { value: 'replace', text: 'Replace' },
+], 'merge', (v) => (haptic('tick'), (importMode = v), syncImportNote(v)));
+const importNote = h('p', { class: 'dialog-text import-note' });
+function syncImportNote(mode) {
+  importNote.textContent = mode === 'merge'
+    ? 'Sessions from both are kept; ones already here are skipped. Settings and timers come from the file.'
+    : 'This device becomes a copy of the file: its own history, settings and timers are replaced.';
+}
+const importDialog = makeDialog({
+  title: 'Import data',
+  content: [importText, importChoice, importNote, importBusy],
+  cls: 'import-dialog',
+  actions: [
+    { text: 'Cancel' },
+    {
+      text: 'Import',
+      confirm: true,
+      keepOpen: true,
+      onClick: () => {
+        if (!importing || importBlocked()) return;
+        leaving = true;
+        haptic('confirm');
+        backup.restore(importing.data, importMode, APP_VERSION);
+        location.reload();
+      },
+    },
+  ],
+});
+const importBtn = importDialog.querySelector('.dialog-actions m3e-button:last-child');
+
+importInput.addEventListener('change', async () => {
+  const file = importInput.files?.[0];
+  if (!file) return;
+  const parsed = backup.parse(await file.text());
+  if (!parsed) return snack("That file isn't a Material Timer export");
+  importing = parsed;
+  const s = parsed.summary;
+  const since = s.first ? ` since ${new Date(`${s.first}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : '';
+  const when = s.exportedAt ? `Exported ${new Date(s.exportedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. ` : '';
+  importText.textContent = `${when}${s.sessions} ${s.sessions === 1 ? 'session' : 'sessions'}${since} · ${s.timers} ${s.timers === 1 ? 'timer' : 'timers'} · settings.`;
+  importMode = 'merge';
+  importChoice.setValue('merge');
+  syncImportNote('merge');
+  const busy = importBlocked();
+  importBusy.hidden = !busy;
+  importBtn.disabled = busy;
+  importDialog.show();
+});
+
+// After an import's reload: say what happened, with one Undo (back to before it).
+{
+  const note = backup.takeImportNote();
+  if (note) {
+    const what = note.mode === 'merge' ? `Imported and merged: ${note.added} new ${note.added === 1 ? 'session' : 'sessions'}` : 'Imported: this device now matches the file';
+    setTimeout(() => snack(what, { action: 'Undo', duration: 8000, onAction: () => backup.undo() && ((leaving = true), location.reload()) }), 700);
+  }
+}
 
 // ---- Insights ------------------------------------------------------------------
 
@@ -2500,11 +2853,12 @@ const removeShortBtn = button('Remove', {
     snack(`Removed ${gone.length} short ${gone.length === 1 ? 'entry' : 'entries'}`, { action: 'Undo', onAction: () => (haptic('tap'), hist.restore(gone), render(), syncShortRow()) });
   },
 });
-const removeShortRow = row(historyGroup, 'Remove short entries', removeShortBtn, ' ');
+const removeShortNote = h('span', { class: 'settings__note' });
+row(historyGroup, 'Remove short entries', removeShortBtn).querySelector('.settings__label').append(removeShortNote);
 function syncShortRow() {
   const n = settings.minEntrySecs ? hist.shortIds(settings.minEntrySecs).length : 0;
   removeShortBtn.disabled = !n;
-  removeShortRow.querySelector('.settings__note').textContent = !settings.minEntrySecs
+  removeShortNote.textContent = !settings.minEntrySecs
     ? 'Choose a length above first'
     : n
       ? `${n} recorded ${n === 1 ? 'entry is' : 'entries are'} shorter than ${settings.minEntrySecs < 60 ? `${settings.minEntrySecs} seconds` : '1 minute'}`
@@ -2551,7 +2905,7 @@ const flowGroup = group('pomodoro', 'Between phases');
 switchRow(flowGroup, 'Start the next phase automatically', 'autoStart', 'The sound plays once and the next phase begins, with no alarm to stop');
 
 // The alarm and the progress style belong to both countdowns: the same settings show
-// in the Focus and the Timer tab, and stay in step.
+// on the Focus and the Timer page, and stay in step.
 const progressBlocks = [];
 function countdownGroups(panel, other) {
   const alarmGroup = group(panel, 'Alarm', `Also used by ${other}`);
@@ -2562,8 +2916,9 @@ function countdownGroups(panel, other) {
     sound.SOUNDS.map((o) => ({ text: o.text, value: o.value })),
     (v) => sound.playOnce(v, { volume: settings.alarmVolume, audio: els.alarmAudio }),
   );
-  sliderBlock(alarmGroup, 'alarmVolume', { min: 0, max: 100, step: 5, text: (v) => `Volume · ${v}%`, ariaLabel: 'Alarm volume' });
-  switchRow(alarmGroup, 'Fade in', 'alarmFade', 'Starts quiet and rises over 10 seconds. Stops by itself after a minute');
+  const alarmMore = subList(alarmGroup);
+  sliderBlock(alarmMore, 'alarmVolume', { min: 0, max: 100, step: 5, text: (v) => `Volume · ${v}%`, ariaLabel: 'Alarm volume' });
+  switchRow(alarmMore, 'Fade in', 'alarmFade', 'Starts quiet and rises over 10 seconds. Stops by itself after a minute');
   const progress = group(panel, 'Progress', `Also used by ${other}`);
   choiceBlock(progress, 'Show time passing as', 'progressStyle', [
     { text: 'Fill', value: 'fill' },
@@ -2579,9 +2934,11 @@ const clearRecents = button('Clear', {
   size: 'small',
   iconName: 'history',
   onClick: () => {
+    const before = settings.recentTimers || [];
     haptic('confirm');
     set('recentTimers', []);
     buildPresets();
+    snack('Recent timers cleared', { action: 'Undo', onAction: () => (haptic('tap'), set('recentTimers', before), buildPresets()) });
   },
 });
 row(quickGroup, 'Recent timers', clearRecents, 'Your last three timers show next to the presets');
@@ -2591,16 +2948,17 @@ countdownGroups('custom', 'Focus');
 
 const swGroup = group('stopwatch', 'Indicator');
 switchRow(swGroup, 'Show an indicator', 'swIndicatorOn', 'Something that keeps moving while the stopwatch runs');
-const swStyleItems = optionList(swGroup, 'Indicator style', 'swIndicator', [
+const swStyleList = optionList(swGroup, 'Indicator style', 'swIndicator', [
   { text: 'Pendulum', value: 'pendulum' },
   { text: 'Wave', value: 'wave' },
   { text: 'Dots', value: 'dots', note: 'One dot for each second of the minute' },
   { text: 'Ripple', value: 'ripple' },
 ]);
-const swIdleRow = switchRow(swGroup, 'Keep it in full screen', 'swIndicatorIdle', 'Stays when the controls fade away');
+const swIdleRow = switchRow(swGroup, 'Keep it when the controls fade', 'swIndicatorIdle', 'While running, and in full screen');
 
 // One container: a native modal <dialog>. On phones a full-screen page (an M3 top
-// app bar: back and the title); from 600px a side sheet on the trailing edge (title
+// app bar: back and the title); from 600px a side sheet on the leading edge, beside
+// the rail's Settings button (title
 // and close; back while a section is open). m3e has no side sheet or full-screen
 // dialog to use instead.
 const sideBack = iconButton('arrow_back', 'Back', { onClick: () => (haptic('tap'), settingsBack()) });
@@ -2667,8 +3025,10 @@ function showSettingsPage(id, { fromBack = false, instant = false } = {}) {
   to.hidden = false;
   sideBody.scrollTop = 0;
   if (!instant && !reducedMotion()) {
+    // Shared axis X: the slide on the default spatial spring, the fade on default effects.
     const dx = forward ? 30 : -30;
-    to.animate([{ transform: `translateX(${dx}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+    to.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], SPRING.defaultSpatial);
+    to.animate([{ opacity: 0 }, { opacity: 1 }], SPRING.defaultEffects);
   }
   // Focus returns to the section left; its ring shows only after keyboard use.
   if (!forward && pageLinks[back]) pageLinks[back].focus({ preventScroll: true, focusVisible: lastInput === 'keyboard' });
@@ -2691,7 +3051,7 @@ function syncSettingsUI() {
   show(nightFrom.block, settings.nightLight);
   show(nightTo.block, settings.nightLight);
   show(numbersRow, settings.clockFace === 'analog');
-  swStyleItems.forEach((it) => show(it, settings.swIndicatorOn));
+  show(swStyleList, settings.swIndicatorOn);
   show(swIdleRow, settings.swIndicatorOn);
   show(tickVolume.block, settings.tickSound);
   // 24-hour time only changes digits: the digital face, or the small clock in the other modes.
@@ -2747,10 +3107,9 @@ sizeSlider.slider.addEventListener('pointerdown', (e) => {
 const PAGE_KEYS = new Set(['seed', 'theme', 'fontStyle', 'nightLight']);
 const FACE_KEYS = new Set(['clockFace', 'analogNumbers', 'clock24', 'clockSeconds', 'clockDate', 'miniClock', 'swIndicator', 'swIndicatorOn', 'progressStyle']);
 let viewTransition = null;
-let fadePending = null; // changes waiting for the face to finish fading out
 function withTransition(key, fn) {
   const still = reducedMotion() || document.hidden;
-  if (FACE_KEYS.has(key) && !still) return fadeThrough(fn);
+  if (FACE_KEYS.has(key) && !still) return fadeThrough(els.inner, fn);
   if (!PAGE_KEYS.has(key) || still || !document.startViewTransition || pip.window()) return fn();
   viewTransition?.skipTransition();
   viewTransition = document.startViewTransition(() => {
@@ -2759,28 +3118,13 @@ function withTransition(key, fn) {
   viewTransition.finished.finally(() => (viewTransition = null));
 }
 
-/** M3 fade through: the face fades out quickly, changes, and fades back in. */
-function fadeThrough(fn) {
-  if (fadePending) return fadePending.push(fn);
-  fadePending = [fn];
-  const el = els.inner;
-  const out = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: SPRING.fastEffects.easing, fill: 'forwards' });
-  const swap = () => {
-    const fns = fadePending || [];
-    fadePending = null;
-    fns.forEach((f) => f());
-    out.cancel();
-    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 210, easing: SPRING.defaultEffects.easing });
-  };
-  out.onfinish = swap;
-  out.oncancel = () => fadePending && swap();
-}
-
 // ---------------------------------------------------------------------------
 // Full screen (desk / monitor mode): chrome fades while running or in Clock mode
 // ---------------------------------------------------------------------------
 
 let cvTimer = null;
+/** How long the controls stay after the last input while running (calm, full screen). */
+const CALM_MS = 5000;
 
 function toggleFullscreen() {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
@@ -2791,8 +3135,78 @@ function updateFsChrome() {
   if (!document.fullscreenElement) return;
   document.body.classList.add('cv');
   clearTimeout(cvTimer);
-  if (state.running || state.mode === 'clock') cvTimer = setTimeout(() => document.body.classList.remove('cv'), 4000);
+  if (state.running || state.mode === 'clock') cvTimer = setTimeout(() => document.body.classList.remove('cv'), CALM_MS);
 }
+
+// ---------------------------------------------------------------------------
+// Calm: while a mode runs, the face's controls fade after a few seconds without
+// input, so the time has the attention. The time, its indicator (Settings → Stopwatch
+// → Keep it), the fill and the navigation stay. Any input brings them back; the first
+// press on the faded face only wakes it, so a tap doesn't hit a control it can't see.
+// The class is on #face, so it works in the PiP window too.
+// ---------------------------------------------------------------------------
+
+let calmTimer = null;
+let calm = false;
+
+const calmAllowed = () => settings.calmControls && state.running && state.mode !== 'clock' && !insightsOn && !alarmOpen && !timeEdit.open && !psActive;
+
+function setCalm(on) {
+  if (calm === on) return;
+  calm = on;
+  els.face.classList.toggle('calm', on);
+}
+
+/** Starts the wait, unless it is already counting or calm. */
+function armCalm() {
+  if (calm || calmTimer || !calmAllowed()) return;
+  calmTimer = setTimeout(() => {
+    calmTimer = null;
+    if (!calmAllowed()) return;
+    // A keyboard user working in the controls keeps them.
+    const doc = els.face.ownerDocument;
+    if (lastInput === 'keyboard' && els.face.contains(doc.activeElement) && doc.activeElement.closest('.soft')) return armCalm();
+    setCalm(true);
+  }, CALM_MS);
+}
+
+/** Input: the controls come back and the wait starts again. */
+function wakeCalm() {
+  clearTimeout(calmTimer);
+  calmTimer = null;
+  setCalm(false);
+  armCalm();
+}
+
+/** From render(): ends calm when it no longer applies, starts the wait when it does. */
+function syncCalm() {
+  els.face.classList.toggle('keep-ind', settings.swIndicatorIdle);
+  if (calmAllowed()) return armCalm();
+  clearTimeout(calmTimer);
+  calmTimer = null;
+  setCalm(false);
+}
+
+function watchCalm(doc) {
+  doc.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (calm && els.face.contains(e.target)) {
+        // The first press only wakes the controls; its click is swallowed too.
+        e.preventDefault();
+        e.stopPropagation();
+        const swallow = (c) => (c.stopPropagation(), c.preventDefault());
+        doc.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => doc.removeEventListener('click', swallow, true), 600);
+      }
+      wakeCalm();
+    },
+    true,
+  );
+  doc.addEventListener('pointermove', (e) => e.pointerType === 'mouse' && wakeCalm(), { passive: true });
+  ['keydown', 'wheel', 'focusin'].forEach((ev) => doc.addEventListener(ev, wakeCalm, { passive: true }));
+}
+watchCalm(document);
 
 document.addEventListener('fullscreenchange', () => {
   const fs = !!document.fullscreenElement;
@@ -2950,6 +3364,7 @@ const inOverlay = (t) => t?.closest?.('input, textarea, select, [contenteditable
 
 function onKey(e) {
   if (keypadOpen()) {
+    if (e.target === kpName.input) return; // typing the name
     if (e.key >= '0' && e.key <= '9') {
       keyInput(e.key);
       e.preventDefault();
@@ -2999,8 +3414,7 @@ function onKey(e) {
     e.preventDefault();
     if (state.mode !== 'custom') {
       if (engine.isDirty()) return trySwitchMode('custom');
-      executeModeSwitch('custom');
-      setTimeout(openTimeEdit, 150);
+      executeModeSwitch('custom').then(openTimeEdit);
     } else openTimeEdit();
   }
 }
@@ -3038,6 +3452,7 @@ const pip = createPiP({
       win.addEventListener('keydown', onKey);
       trackInput(win.document);
       watchIdle(win.document);
+      watchCalm(win.document);
       resetIdle();
     }
     // Smaller controls in the small window.

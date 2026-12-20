@@ -34,6 +34,8 @@ export const PAIRS = [
   ['primary', 'surface-container-low', 4.5, 'settings section titles'],
   ['primary', 'surface', 4.5, 'settings section titles on the full-screen page'],
   ['on-error-container', 'error-container', 3, 'Insights: the bin under a swiped entry'],
+  ['error', 'surface-container-high', 4.5, 'import dialog: stop your timers first'],
+  ['on-surface-variant', 'surface-container-high', 4.5, 'dialog text'],
   ['on-primary', 'primary', 4.5, 'filled buttons'],
   ['on-secondary-container', 'secondary-container', 4.5, 'tonal buttons'],
   ['on-primary-container', 'primary-container', 4.5, 'digits over the focus fill'],
@@ -71,6 +73,13 @@ export const PAIRS = [
   ['primary', 'primary-container', 3, 'Insights week progress'],
   ['primary', 'secondary-container', 3, "the face timer's ring on its card"],
   ['on-surface-variant', 'surface-container-high', 4.5, 'timer card names and buttons'],
+  // The focus indicator (--focus-ring, 3px secondary) on every surface it is drawn over.
+  ['secondary', 'surface', 3, 'focus ring on the face and the full-screen settings page'],
+  ['secondary', 'surface-container', 3, 'focus ring on the page around the face'],
+  ['secondary', 'surface-container-low', 3, 'focus ring in the side sheet'],
+  ['secondary', 'surface-bright', 3, 'focus ring on settings list items'],
+  ['secondary', 'surface-container-high', 3, 'focus ring on timer cards and dialogs'],
+  ['secondary', '--app-break-surface', 3, 'focus ring on the face on a break'],
 ];
 
 /** Night light draws the digits in on-surface-variant, dimmer than on-surface. */

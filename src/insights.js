@@ -11,7 +11,7 @@
 //   lifetime line
 
 import * as hist from './history.js';
-import { h, iconEl, iconButton, button, SPRING, reducedMotion } from './ui.js';
+import { h, iconEl, iconButton, button, SPRING, reducedMotion, dragDismiss } from './ui.js';
 import { haptic } from './haptics.js';
 
 const FILTERS = [
@@ -56,7 +56,10 @@ const addDays = (d, n) => {
   return x;
 };
 
-export function createInsights({ makeDialog, snack }) {
+/** An entry's title in the log: its kind, and its name if it has one. */
+const titleOf = (e) => (e.kind === 'focus' ? (e.label ? `Focus · ${e.label}` : 'Focus') : e.label || (e.kind === 'timer' ? 'Timer' : 'Stopwatch'));
+
+export function createInsights({ makeDialog, snack, textField }) {
   let filter = 'all';
   let week = 0; // 0: the 7 days ending today; 1: the 7 before that; …
   let logOpen = false;
@@ -235,7 +238,7 @@ export function createInsights({ makeDialog, snack }) {
     legend.hidden = !goalS || !anyEver;
     if (animate && !reducedMotion()) {
       bars.forEach((b, i) =>
-        b.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: SPRING.defaultSpatial.duration, easing: SPRING.defaultSpatial.easing, delay: i * 30, fill: 'backwards' }),
+        b.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { ...SPRING.defaultSpatial, delay: i * 30, fill: 'backwards' }),
       );
     }
 
@@ -316,18 +319,27 @@ export function createInsights({ makeDialog, snack }) {
     const shown = logOpen ? entries : entries.slice(0, LOG_SHOWN);
     logList.replaceChildren(
       ...shown.map((e) => {
-        const title = e.kind === 'focus' ? (e.label ? `Focus · ${e.label}` : 'Focus') : e.kind === 'timer' ? e.label || 'Timer' : 'Stopwatch';
+        const title = titleOf(e);
         const s = new Date(e.start);
+        const when = `${wdFmt.format(s)} ${dayFmt.format(s)} · ${timeFmt.format(s)} – ${timeFmt.format(new Date(e.end))}`;
+        // The row renames (a button over all of it, M3's list item as one target); with
+        // a mouse, rename and delete buttons take the duration's place on hover or focus.
+        const hit = h('button', { type: 'button', class: 'ins-log__hit', 'aria-label': `Rename ${title}, ${when}` });
+        const edit = iconButton('edit', `Rename ${title}`, { size: 'small', class: 'ins-log__edit' });
         const del = iconButton('delete', `Delete ${title}, ${dur(e.secs)}`, { size: 'small', class: 'ins-log__del' });
         const row = h(
           'div',
           { class: 'ins-log__row' },
+          hit,
           h('span', { class: `ins-log__icon ins-log__icon--${e.kind}` }, iconEl(KIND_ICON[e.kind])),
-          h('span', { class: 'ins-log__text' }, h('span', { class: 'ins-log__title' }, title), h('span', { class: 'ins-log__when' }, `${wdFmt.format(s)} ${dayFmt.format(s)} · ${timeFmt.format(s)} – ${timeFmt.format(new Date(e.end))}`)),
+          h('span', { class: 'ins-log__text' }, h('span', { class: 'ins-log__title' }, title), h('span', { class: 'ins-log__when' }, when)),
           h('span', { class: 'ins-log__dur' }, dur(e.secs)),
-          del,
+          h('span', { class: 'ins-log__acts' }, edit, del),
         );
         const li = h('li', { class: 'ins-log__item' }, h('span', { class: 'ins-log__bin', 'aria-hidden': 'true' }, iconEl('delete'), iconEl('delete')), row);
+        const open = () => !li.classList.contains('swiped') && openRename(e);
+        hit.addEventListener('click', open);
+        edit.addEventListener('click', open);
         del.addEventListener('click', () => deleteRow(li, e.id));
         swipeToDelete(li, row, e.id);
         return li;
@@ -351,56 +363,55 @@ export function createInsights({ makeDialog, snack }) {
     if (reducedMotion()) return done();
     const hgt = li.offsetHeight;
     li.style.overflow = 'hidden';
-    li.animate([{ height: `${hgt}px`, opacity: 1 }, { height: '0px', opacity: 0, marginTop: '-2px' }], { ...SPRING.fastSpatial, fill: 'forwards' }).finished.then(done, done);
+    li.animate([{ height: `${hgt}px`, opacity: 1 }, { height: '0px', opacity: 0, marginTop: '-2px' }], { ...SPRING.fastEffects, fill: 'forwards' }).finished.then(done, done); // a height: effects, no overshoot (as reveal())
   }
 
   function swipeToDelete(li, row, id) {
-    let g = null;
     row.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || e.button) return;
-      g = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, t: e.timeStamp, lx: e.clientX, v: 0 };
+      li.classList.remove('swiped');
+      dragDismiss(e, row, {
+        // `swiped`: the click a swipe ends with doesn't open the rename dialog.
+        onStart: () => li.classList.add('swiping', 'swiped'),
+        onMove: (d, armed) => li.classList.toggle('armed', armed),
+        onCancel: () => li.classList.remove('swiping', 'armed'),
+        onDismiss: () => deleteRow(li, id),
+      });
     });
-    row.addEventListener('pointermove', (e) => {
-      if (!g || e.pointerId !== g.id) return;
-      const dx = e.clientX - g.x;
-      if (!g.on) {
-        if (Math.abs(e.clientY - g.y) > 10) return (g = null); // the page scrolls
-        if (Math.abs(dx) < 10) return;
-        g.on = true;
-        g.x = e.clientX; // follow from here, not from the touch (no jump by the slop)
-        row.setPointerCapture?.(e.pointerId);
-        li.classList.add('swiping');
-      }
-      const d = e.clientX - g.x;
-      const dt = Math.max(1, e.timeStamp - g.t);
-      g.v = (e.clientX - g.lx) / dt;
-      g.t = e.timeStamp;
-      g.lx = e.clientX;
-      row.style.transform = `translateX(${d}px)`;
-      li.classList.toggle('armed', Math.abs(d) > row.offsetWidth * 0.35);
-    });
-    const end = (e) => {
-      if (!g || e.pointerId !== g.id) return;
-      const on = g.on;
-      const d = e.clientX - g.x;
-      const v = g.v;
-      g = null;
-      if (!on) return;
-      e.preventDefault();
-      const w = row.offsetWidth;
-      const go = e.type === 'pointerup' && (Math.abs(d) > w * 0.35 || (Math.abs(v) > 0.6 && Math.sign(v) === Math.sign(d)));
-      const from = row.style.transform;
-      if (go) {
-        const out = row.animate([{ transform: from }, { transform: `translateX(${Math.sign(d || v) * w}px)` }], { duration: 160, easing: 'linear', fill: 'forwards' });
-        out.finished.then(() => deleteRow(li, id));
-        return;
-      }
-      li.classList.remove('swiping', 'armed');
-      row.style.transform = '';
-      if (!reducedMotion()) row.animate([{ transform: from }, { transform: 'none' }], SPRING.fastSpatial);
-    };
-    row.addEventListener('pointerup', end);
-    row.addEventListener('pointercancel', end);
+  }
+
+  // ---- renaming entries
+  // A Focus entry's name is its intention: its time moves to the new one. An empty
+  // name goes back to the kind's own (Focus, Timer, Stopwatch). Undo in the snackbar.
+  const nameField = textField('Name', 40, 'Leave it empty for no name');
+  let renaming = null;
+  const renameDialog = makeDialog({
+    title: 'Rename session',
+    content: [nameField.field],
+    cls: 'field-dialog',
+    actions: [{ text: 'Cancel' }, { text: 'Save', confirm: true, onClick: () => saveRename() }],
+  });
+  nameField.input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    haptic('confirm');
+    saveRename();
+    renameDialog.hide();
+  });
+
+  function openRename(e) {
+    haptic('tap');
+    renaming = e.id;
+    nameField.input.value = e.label || '';
+    // m3e's native <dialog> opens a frame after show() resolves: focus then.
+    renameDialog.show().then(() => requestAnimationFrame(() => (nameField.input.focus(), nameField.input.select())));
+  }
+
+  function saveRename() {
+    const id = renaming;
+    renaming = null;
+    const before = id && hist.rename(id, nameField.input.value);
+    if (before) snack('Session renamed', { action: 'Undo', onAction: () => (haptic('tap'), hist.rename(id, before.label, before.intent)) });
   }
 
   // Live while shown: new history, and the open run, every 20 s.

@@ -55,6 +55,7 @@ const DEFAULTS = {
   // Today's focus count: { date: 'YYYY-MM-DD', sessions, minutes }
   stats: null,
   minEntrySecs: 10, // Insights: a run shorter than this (seconds) makes no entry; 0 keeps all
+  calmControls: true, // the face's controls fade while a mode runs and nothing is touched
 };
 
 const BOOL = new Set([
@@ -72,7 +73,19 @@ const BOOL = new Set([
   'tickSound',
   'haptics',
   'notify',
+  'calmControls',
 ]);
+
+/** Keys with a fixed set of values (an imported value outside it is dropped). */
+const ENUMS = {
+  theme: ['system', 'light', 'dark'],
+  fontStyle: ['round', 'sharp'],
+  progressStyle: ['fill', 'wave'],
+  clockFace: ['digital', 'analog'],
+  miniClock: ['off', 'time', 'datetime'],
+  swIndicator: ['pendulum', 'wave', 'dots', 'ripple'],
+  alarmSound: ['chime', 'marimba', 'beep', 'classic'],
+};
 
 /** Numeric keys and their allowed range. */
 const NUM = {
@@ -140,6 +153,45 @@ export function set(key, value) {
     localStorage.setItem(key, JSON_KEYS.has(key) ? JSON.stringify(value) : String(value));
   } catch {}
   listeners.forEach((fn) => fn(key, value));
+}
+
+// ---- export and import (backup.js)
+
+/** Keys that belong to this device, not to the user: left out of a backup. */
+const LOCAL_KEYS = new Set(['lastMode', 'stats']);
+
+/** The settings worth carrying to another device. */
+export function exportSettings() {
+  return Object.fromEntries(Object.keys(DEFAULTS).filter((k) => !LOCAL_KEYS.has(k)).map((k) => [k, settings[k]]));
+}
+
+/** `v` as a value of `key` (typed, in range, one of its values), or undefined when it isn't one. */
+function validSetting(key, v) {
+  if (!(key in DEFAULTS) || LOCAL_KEYS.has(key)) return undefined;
+  if (BOOL.has(key)) return typeof v === 'boolean' ? v : undefined;
+  if (NUM[key]) return Number.isFinite(v) ? clampSetting(key, v) : undefined;
+  if (key === 'recentTimers') return Array.isArray(v) ? v.filter((t) => t && Number.isFinite(t.s) && t.s > 0).slice(0, 3).map((t) => ({ s: Math.round(t.s), name: typeof t.name === 'string' ? t.name : '' })) : undefined;
+  if (typeof v !== 'string') return undefined;
+  if (ENUMS[key] && !ENUMS[key].includes(v)) return undefined;
+  return v;
+}
+
+/**
+ * Writes imported settings straight to storage, without telling the page (it reloads
+ * after an import). Values that don't fit are dropped; keys not in the file keep their
+ * current value. Returns how many were written.
+ */
+export function storeSettings(obj) {
+  let n = 0;
+  for (const [key, raw] of Object.entries(obj && typeof obj === 'object' ? obj : {})) {
+    const v = validSetting(key, raw);
+    if (v === undefined) continue;
+    try {
+      localStorage.setItem(key, JSON_KEYS.has(key) ? JSON.stringify(v) : String(v));
+      n++;
+    } catch {}
+  }
+  return n;
 }
 
 const listeners = new Set();
