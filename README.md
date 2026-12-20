@@ -1,4 +1,4 @@
-<p align="center"><img src="public/icon-192.png" width="88" alt=""></p>
+<p align="center"><img src="public/icon-192.png" width="128" alt=""></p>
 
 <h1 align="center">Material Timer</h1>
 
@@ -8,8 +8,6 @@
   <a href="https://orangehubx.github.io/MaterialTimer/"><b>Open Material Timer →</b></a><br>
   <sub>Free · No account · Works offline · Installable</sub>
 </p>
-
-<p align="center"><img src=".github/screenshot.png" width="820" alt="Material Timer: a running timer named Deep work, with two more timers on cards below"></p>
 
 ## Features
 
